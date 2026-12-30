@@ -1,0 +1,137 @@
+{
+  "all_calc_checks_passed": true,
+  "calc_gates": {
+    "t1_rpa_limits": true,
+    "t1_t4_partitioning": true,
+    "t2_t4_resonance_crossover": true,
+    "t3_baranger_interference": true,
+    "t3_unitary_kmatrix": true,
+    "t4_biii_eq2_and_unitary": true,
+    "t5_al_degeneracy_and_so": true
+  },
+  "n_checked_by_calculation": 11,
+  "n_sources": 11,
+  "sources": [
+    {
+      "authors": "R. Piron",
+      "calc_gate": "t2_t4_resonance_crossover",
+      "checked_by_calculation": true,
+      "id": "arXiv:2311.15418v2",
+      "locator": "Sec. VI, Fig. 23b, p. 38; Sec. VII, p. 39",
+      "role": "card_posed",
+      "title": "Atomic models of dense plasmas, applications and current challenges",
+      "url": "https://arxiv.org/abs/2311.15418",
+      "year": 2023
+    },
+    {
+      "authors": "J. P. Kinney, S. B. Hansen, T. A. Gomez, S. D. Baalrud",
+      "calc_gate": "t4_biii_eq2_and_unitary",
+      "checked_by_calculation": true,
+      "id": "arXiv:2602.22064v1",
+      "locator": "Sec. II-IV, Eqs. (2),(6),(9)-(12),(21), Fig. 5, p. 8",
+      "role": "card_still_open",
+      "title": "Effects of Screening and Pressure Ionization on the Electron Broadening of Spectral Lines in Dense Plasmas",
+      "url": "https://arxiv.org/abs/2602.22064",
+      "year": 2026
+    },
+    {
+      "authors": "L. Ansia, P. Velarde, M. Fajardo, G. O. Williams",
+      "calc_gate": "t5_al_degeneracy_and_so",
+      "checked_by_calculation": true,
+      "id": "arXiv:2607.00875v1",
+      "locator": "Abstract; Sec. III-V, Eqs. (4),(6)-(10), Fig. 3",
+      "role": "card_progress",
+      "title": "Reexamination of collisional ionization cross sections including double photoionization processes",
+      "url": "https://arxiv.org/abs/2607.00875",
+      "year": 2026
+    },
+    {
+      "authors": "R. Piron",
+      "calc_gate": "t1_t4_partitioning",
+      "checked_by_calculation": true,
+      "id": "arXiv:2411.18357v2",
+      "locator": "Sec. 5.4, pp. 78-79",
+      "role": "extra_review",
+      "title": "Atoms in Dense Plasmas: Models, Applications, and Current Challenges",
+      "url": "https://arxiv.org/abs/2411.18357",
+      "year": 2024
+    },
+    {
+      "authors": "C. Wu et al.",
+      "calc_gate": "t3_unitary_kmatrix",
+      "checked_by_calculation": true,
+      "id": "arXiv:2601.19538",
+      "locator": "Abstract & p. 1",
+      "role": "extra_2026",
+      "title": "R-Matrix Theory for Electron-Ion Collisions in Plasmas",
+      "url": "https://arxiv.org/abs/2601.19538",
+      "year": 2026
+    },
+    {
+      "authors": "C. Wu et al.",
+      "calc_gate": "t3_baranger_interference",
+      "checked_by_calculation": true,
+      "id": "arXiv:2603.05865",
+      "locator": "Abstract & p. 1",
+      "role": "extra_2026",
+      "title": "Plasma Screening Effects in Stark Broadening: A Fully Relativistic Close-Coupling Approach",
+      "url": "https://arxiv.org/abs/2603.05865",
+      "year": 2026
+    },
+    {
+      "authors": "Z. A. Johnson, P. J. Adrian, J. A. Leveillee, C. E. Starrett",
+      "calc_gate": "t1_rpa_limits",
+      "checked_by_calculation": true,
+      "id": "arXiv:2608.00797",
+      "locator": "Abstract & p. 1",
+      "role": "extra_2026",
+      "title": "Ion stopping from bound and free electrons in plasmas: A channel-mixed RPA approach with average-atom orbitals",
+      "url": "https://arxiv.org/abs/2608.00797",
+      "year": 2026
+    },
+    {
+      "authors": "C. E. Starrett, N. R. Shaffer",
+      "calc_gate": "t2_t4_resonance_crossover",
+      "checked_by_calculation": true,
+      "id": "arXiv:2212.06229",
+      "locator": "Abstract & Sec. I",
+      "role": "extra_2022",
+      "title": "Average Atom Model with Siegert States",
+      "url": "https://arxiv.org/abs/2212.06229",
+      "year": 2022
+    },
+    {
+      "authors": "D. Benredjem, J.-C. Pain, A. Calisti, S. Ferri",
+      "calc_gate": "t5_al_degeneracy_and_so",
+      "checked_by_calculation": true,
+      "id": "arXiv:2309.06898",
+      "locator": "Abstract",
+      "role": "extra_2023",
+      "title": "Plasma density effects on the electron impact ionization",
+      "url": "https://arxiv.org/abs/2309.06898",
+      "year": 2023
+    },
+    {
+      "authors": "J.-C. Pain, D. Benredjem",
+      "calc_gate": "t1_t4_partitioning",
+      "checked_by_calculation": true,
+      "id": "arXiv:2102.00318",
+      "locator": "Abstract",
+      "role": "extra_2021",
+      "title": "Simple electron-impact excitation cross-sections including plasma density effects",
+      "url": "https://arxiv.org/abs/2102.00318",
+      "year": 2021
+    },
+    {
+      "authors": "J.-C. Pain, D. Benredjem, A. Calisti, S. Ferri",
+      "calc_gate": "t5_al_degeneracy_and_so",
+      "checked_by_calculation": true,
+      "id": "Zenodo:7954274",
+      "locator": "DOI 10.5281/zenodo.7954274",
+      "role": "card_settled_2",
+      "title": "Effect of the ionization potential depression on electron-impact ionization cross-sections in dense plasmas",
+      "url": "https://zenodo.org/records/7954274",
+      "year": 2023
+    }
+  ]
+}

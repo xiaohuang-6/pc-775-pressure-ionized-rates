@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+*.o
+scripts/aa_solver
+*.tmp
+.DS_Store

@@ -1,0 +1,45 @@
+{
+  "arb_benchmarks": {
+    "I_ch1_pole": "3.14159265359",
+    "I_ch2_pole": "0.00628318530718",
+    "I_ex_pole": "0.00627064401914",
+    "I_flawed_K11_K22_0": "0.07031808022",
+    "I_rec_pole": "3.13532200957",
+    "S21_sq_exact_at_0p01": "0.00795541783843",
+    "S21_sq_flawed_K11_K22_0_at_0p01": "0.9879268441",
+    "S21_sq_point_abs_err": "4.576e-82",
+    "S21_sq_pole_at_0p01": "0.00795541783843",
+    "coherent_caseA_err": "1.477e-77",
+    "coherent_caseA_exact": "0.712507121384",
+    "coherent_caseA_integral": "0.712507121384",
+    "coherent_destructive_err": "1.585e-77",
+    "coherent_vs_incoherent_ratio": "0.45359612",
+    "incoherent_caseA_value": "1.57079632679",
+    "nondiag_sm_vs_direct_err": "1.835e-79",
+    "nondiag_unitarity_err": "3.616e-79",
+    "quad_err_ch1": "1.999e-78",
+    "quad_err_ch2": "3.438e-81",
+    "quad_err_ex": "3.448e-81",
+    "quad_err_rec": "2.003e-78",
+    "test_point": {
+      "Delta_E": "0.01",
+      "Gamma_1": "0.5",
+      "Gamma_2": "0.001"
+    }
+  },
+  "symbolic": {
+    "I_channel1_sum_exact": "2*pi*Gamma_1p",
+    "I_channel2_sum_exact": "2*pi*Gamma_2p",
+    "I_excitation_exact": "2*pi*Gamma_1p*Gamma_2p/(Gamma_1p + Gamma_2p)",
+    "I_recapture_exact": "2*pi*Gamma_1p**2/(Gamma_1p + Gamma_2p)",
+    "baranger_optical_identity_exact": true,
+    "coherent_caseA_integral_exact": "pi*Gamma_1p*cos(2*Delta_delta)",
+    "coherent_caseB_cross_exact": "-2*pi*Gamma_1p*Gamma_2p*cos(2*Delta_delta)/(Gamma_1p + Gamma_2p)",
+    "sherman_morrison_diag_exact_symbolic": true,
+    "symmetry_exact_symbolic": true,
+    "unitarity_exact_symbolic": true,
+    "wigner_6j_dipole_sum_exact_l0_to_5": true
+  },
+  "theorem": "T3",
+  "title": "Exact unitary resonance-pole K-matrix, Baranger S_alpha S_beta* interference identity, and perturbative-DW divergence"
+}

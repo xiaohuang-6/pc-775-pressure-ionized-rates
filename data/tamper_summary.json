@@ -1,0 +1,143 @@
+{
+  "all_rejected": true,
+  "n_rejected": 34,
+  "n_tests": 34,
+  "tests": [
+    {
+      "rejected": true,
+      "test": "opt_flag_minus_O_prove_theorem_1.py"
+    },
+    {
+      "rejected": true,
+      "test": "opt_flag_minus_O_prove_theorem_2.py"
+    },
+    {
+      "rejected": true,
+      "test": "opt_flag_minus_O_prove_theorem_3.py"
+    },
+    {
+      "rejected": true,
+      "test": "opt_flag_minus_O_prove_theorem_4.py"
+    },
+    {
+      "rejected": true,
+      "test": "opt_flag_minus_O_prove_theorem_5.py"
+    },
+    {
+      "rejected": true,
+      "test": "opt_flag_minus_OO_audit"
+    },
+    {
+      "rejected": true,
+      "test": "opt_env_PYTHONOPTIMIZE_1_t1"
+    },
+    {
+      "rejected": true,
+      "test": "opt_env_PYTHONOPTIMIZE_2_tamper"
+    },
+    {
+      "rejected": true,
+      "test": "t1_wick_wrong_dc_factor"
+    },
+    {
+      "rejected": true,
+      "test": "t1_kms_sign_flip"
+    },
+    {
+      "rejected": true,
+      "test": "t1_hl71_rydberg_vs_hartree_bug"
+    },
+    {
+      "rejected": true,
+      "test": "t1_rpa_wrong_sign_screening"
+    },
+    {
+      "rejected": true,
+      "test": "t1_fsum_missing_half"
+    },
+    {
+      "rejected": true,
+      "test": "t1_json_corrupted_wick_flag"
+    },
+    {
+      "rejected": true,
+      "test": "t2_wrong_f_in_l2"
+    },
+    {
+      "rejected": true,
+      "test": "t2_l0_wrong_quadratic_scaling"
+    },
+    {
+      "rejected": true,
+      "test": "t2_wronskian_wrong_sign"
+    },
+    {
+      "rejected": true,
+      "test": "t2_wrong_spectral_weight_drop"
+    },
+    {
+      "rejected": true,
+      "test": "t2_missing_pi_in_levinson"
+    },
+    {
+      "rejected": true,
+      "test": "t3_flawed_K11_K22_0_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t3_flawed_integral_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t3_non_unitary_S_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t3_non_symmetric_K_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t3_drop_coherent_cross_term_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t3_wrong_baranger_prefactor_4pi_vs_2pi"
+    },
+    {
+      "rejected": true,
+      "test": "t3_wrong_6j_sum_normalization"
+    },
+    {
+      "rejected": true,
+      "test": "t4_low_rho_factor2_error_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t4_unitarity_violation_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t4_bad_ideal_dos_norm_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t4_bad_convergence_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t5_fowler_sign_flip_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t5_shakeoff_normalization_violation"
+    },
+    {
+      "rejected": true,
+      "test": "audit_rejects_corrupted_t1_json"
+    },
+    {
+      "rejected": true,
+      "test": "cpp_rejects_invalid_output_path"
+    }
+  ]
+}

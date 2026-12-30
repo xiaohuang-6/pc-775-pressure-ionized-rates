@@ -1,0 +1,52 @@
+{
+  "hedin_lundqvist_xc": {
+    "hl71_A": "21",
+    "hl71_arb_fd_err_rs2": "6.238e-54",
+    "hl71_c_hartree": "0.0225",
+    "hl71_exact_symbolic": true,
+    "hl71_mu_c_rs2_Ha": "-0.05495280829580710",
+    "kohn_sham_exchange_exact_symbolic": true
+  },
+  "rpa_limits": {
+    "arb_fsum_rel_err_q025": "1.005e-30",
+    "arb_hf_plasmon_rel_err": "1.417e-12",
+    "arb_static_debye_rel_err": "2.268e-11",
+    "b_iii_rho0p1_T10": {
+      "k_De_a0m1": "0.2909947206",
+      "k_Dtot_a0m1": "0.5819894412",
+      "n_e_a0m3": "0.002476336670",
+      "omega_pe_eV": "4.8002123",
+      "q_0p25_omega_5eV": {
+        "abs_W_over_VC_sq_dyn_RPA": "0.456507",
+        "abs_W_over_VC_sq_static_De": "0.180333",
+        "abs_W_over_VC_sq_static_Dtot": "0.024267"
+      },
+      "q_0p5_omega_5eV": {
+        "abs_W_over_VC_sq_dyn_RPA": "0.653378",
+        "abs_W_over_VC_sq_static_De": "0.557989",
+        "abs_W_over_VC_sq_static_Dtot": "0.180333"
+      }
+    },
+    "symbolic_f_sum_exact": true,
+    "symbolic_hf_plasmon_exact": true,
+    "symbolic_static_debye_exact": true,
+    "symbolic_zero_T_tf_exact": true
+  },
+  "spectral_detailed_balance": {
+    "integrated_resonance_db_rel_err": "2.483e-79",
+    "max_pointwise_kms_rel_err": "1.550e-79",
+    "max_pointwise_proj_db_rel_err": "1.027e-79",
+    "symbolic_kms_identity_exact": true,
+    "symbolic_projectile_db_exact": true
+  },
+  "theorem": "T1",
+  "title": "Exact Hamiltonian partitioning, Wick double-counting cancellation, spectral FD detailed balance, and dynamic RPA screening",
+  "wick_partitioning": {
+    "arb_0b_dc_error": "6.331e-81",
+    "max_arb_1b_error": "1.597e-80",
+    "n_independent_antisym_elements": 36,
+    "n_modes": 4,
+    "symbolic_0b_dc_exact": true,
+    "symbolic_1b_cancellation_exact": true
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "claim": "partial result",
+  "files": [
+    {
+      "bytes": 237,
+      "path": "LICENSE",
+      "sha256": "335680eb41027c0ad05708d1111523308f2257a3b73eef18870abe4d24144bad"
+    },
+    {
+      "bytes": 8293,
+      "path": "README.md",
+      "sha256": "9da4841bb48a753cb5e110f5bce08353d7d21fd5c06080db64f2a8f700acd41a"
+    },
+    {
+      "bytes": 36792,
+      "path": "data/cpp_results.json",
+      "sha256": "5820fd61f11b02fdb1634a5e0ffc087108ed522acba433d998c9b8c4dd70da41"
+    },
+    {
+      "bytes": 5005,
+      "path": "data/literature_audit.json",
+      "sha256": "b2b732f1d3e3b61b9c7f2d60d2c66bd92cb0b54ef6391209fc91b49c7470d40b"
+    },
+    {
+      "bytes": 1766,
+      "path": "data/results_t1.json",
+      "sha256": "50291ab6b9a65bc374f238bdfaa1e83351808e6052dc4c46eaa5b38a7c509934"
+    },
+    {
+      "bytes": 4067,
+      "path": "data/results_t2.json",
+      "sha256": "b80531eb5f11b3f05d246d7be7babd4023910735e58144c6bfe6d596714fe073"
+    },
+    {
+      "bytes": 1796,
+      "path": "data/results_t3.json",
+      "sha256": "938643be6123e60532929bb20430504721be492a784e22848e6b1eba57e0c866"
+    },
+    {
+      "bytes": 17786,
+      "path": "data/results_t4.json",
+      "sha256": "49bc144cdc082e27b0b862c2df6711d1193055fc30fdc9cb7bb5ff5fcdf748ef"
+    },
+    {
+      "bytes": 3877,
+      "path": "data/results_t5.json",
+      "sha256": "fd3a2852e9f394f4c47b49866e84876be70af3265b71a558c62dd86d90c8c7ca"
+    },
+    {
+      "bytes": 2894,
+      "path": "data/tamper_summary.json",
+      "sha256": "9d4ec23efa1cc7d7fd684a4a141f00c8525d655652bc4b634ea25df9e052d5ce"
+    },
+    {
+      "bytes": 4491,
+      "path": "log.md",
+      "sha256": "b3206bef431c2a81676f073b0799c3defd63d93482730068ee088335a9d47a47"
+    },
+    {
+      "bytes": 27470,
+      "path": "proof.md",
+      "sha256": "79f6c488252ed51c0052180f14f961ca9108629dade087a2aa48f83a533d0f59"
+    },
+    {
+      "bytes": 101877,
+      "path": "scripts/aa_solver.cpp",
+      "sha256": "e79c80e6a827a8ad027d2dd368d54f72c877169384606a84e1a13c4cd43849b0"
+    },
+    {
+      "bytes": 12194,
+      "path": "scripts/audit_literature.py",
+      "sha256": "5a58825afd9ed33012bef2bd60ee8dc1562eb6f5f9ec89d913e71b48f5420210"
+    },
+    {
+      "bytes": 1625,
+      "path": "scripts/build_manifest.py",
+      "sha256": "3ec1f9bd3ed8607762bb7b45a857c4890658ef69d2b91859d01d6b48151a5066"
+    },
+    {
+      "bytes": 1726,
+      "path": "scripts/guard.py",
+      "sha256": "cb3be51f10f7a7c1680c36a9fd4e0ebc2a484c585e921edd0eedf27a696d3ec7"
+    },
+    {
+      "bytes": 22769,
+      "path": "scripts/prove_theorem_1.py",
+      "sha256": "ba8ccfc64cc7989b327b04fc37c389156201147f39eb3d29574d0f546297bd60"
+    },
+    {
+      "bytes": 22309,
+      "path": "scripts/prove_theorem_2.py",
+      "sha256": "357ffecdb31badf02859062441f6159447eea466ba3181b14d1ec42b9fe7b37b"
+    },
+    {
+      "bytes": 17296,
+      "path": "scripts/prove_theorem_3.py",
+      "sha256": "54fbf8ae324846717bafec1c256ebb7e4733a65d1c1b6329781fda9e353c5c23"
+    },
+    {
+      "bytes": 10168,
+      "path": "scripts/prove_theorem_4.py",
+      "sha256": "bcff111addd1a81a0b242c0ac0173a27d846ea25f3449447031a6edef8d4ca7b"
+    },
+    {
+      "bytes": 10876,
+      "path": "scripts/prove_theorem_5.py",
+      "sha256": "29e619650405d5e17d8124bf20d067b47b686d636dd4b0a7ca80f2219a27643f"
+    },
+    {
+      "bytes": 9555,
+      "path": "scripts/tamper_tests.py",
+      "sha256": "982dfc97f3c418523ad3f18ffa5f070d22e967ea2767cd4de2650b48e20b16d3"
+    },
+    {
+      "bytes": 2022,
+      "path": "trace/events.jsonl",
+      "sha256": "21e542f55bbc9266b1b0e17335d03cec91b78cbbf348dc5afb70400ef984626e"
+    },
+    {
+      "bytes": 2014,
+      "path": "verify.sh",
+      "sha256": "6d45dd19a2a42746ce7fb67e7dbf9f519a597910e3edae281192166ac3707f5e"
+    }
+  ],
+  "id": "PC-000775",
+  "n_files": 24,
+  "problem": "PC-775",
+  "title": "Electron-impact processes in pressure-ionized dense plasmas"
+}
