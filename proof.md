@@ -129,43 +129,58 @@ Scripts: `scripts/aa_solver.cpp`, `scripts/prove_theorem_4.py` | Outputs: `data/
 | C++17 Yukawa $\kappa \to 0$ / $\kappa = 1$ multipole error | `1.000e-06` / `1.110e-16` |
 | C++17 $V_c(\ell=2)$ vs SciPy $j_1(\sqrt{2V_c}) = 0$ residual | `1.601e-13` |
 | C++17 vs 80-dps Arb $|S_{21}(\Delta E = 0.01)|^2$ diff | `2.999e-15` |
-| Max $3\times 3$ $K$-matrix unitarity error (all 25 densities) | `1.828e-15` |
+| Max $3\times 3$ $K$-matrix unitarity error (all 25 densities) | `3.418e-14` |
+| Angular-momentum sector weight sum at $\ell = 0$ ($L=1$ only) | `1.0` |
 | Python/NumPy $3\times 3$ $K$-matrix unitarity error | `4.441e-16` |
 
-> **Numerical bug caught and fixed:** An initial version of `solve_coulomb_on_grid` used a central-difference WKB derivative on the coarse outer log grid at $R_{\mathrm{WS}} = 66.13\,a_0$ ($\rho = 10^{-4}\,\mathrm{g/cm^3}$), where $k h R_{\mathrm{WS}} = 1.36\text{–}3.17\,\mathrm{rad}$ ($\mathrm{sinc} = 0.719\text{–}(-0.010)$), inflating $w_{\mathrm{2DW,Coul}}/\rho$ to `22.73`. Switching to a hybrid log+linear Numerov tail ($k\,\Delta r \le 0.18$) with a 4th-order WKB derivative and 4-point Lagrange interpolation flattened $w_{\mathrm{2DW,Coul}}/\rho$ cleanly to `10.63–11.41 eV/(g/cm^3)` across $\rho = 10^{-4}\text{–}8\times 10^{-3}\,\mathrm{g/cm^3}$.
+> **Numerical bugs caught and fixed:**
+> 1. An initial version of `solve_coulomb_on_grid` used a central-difference WKB derivative on the coarse outer log grid at $R_{\mathrm{WS}} = 66.13\,a_0$ ($\rho = 10^{-4}\,\mathrm{g/cm^3}$), where $k h R_{\mathrm{WS}} = 1.36\text{–}3.17\,\mathrm{rad}$ ($\mathrm{sinc} = 0.719\text{–}(-0.010)$), inflating $w_{\mathrm{2DW,Coul}}/\rho$ to `22.73`. Switching to a hybrid log+linear Numerov tail ($k\,\Delta r \le 0.18$) with a 4th-order WKB derivative and 4-point Lagrange interpolation flattened $w_{\mathrm{2DW,Coul}}/\rho$ cleanly to `10.65–11.39 eV/(g/cm^3)` across $\rho = 10^{-4}\text{–}8\times 10^{-3}\,\mathrm{g/cm^3}$.
+> 2. **Revision 1 fix (`#14738` review point 1):** The three sector loops in `compute_biii_widths_on_aa` previously used `L = max(0, l - 1)..l + 1`, erroneously adding an unphysical `L = 0` term with weight `1/3` (total weight `4/3`) at $\ell = 0$. Changing all three loops to `L = |l - 1|..l + 1` (with a runtime `|sum(wtL) - 1| <= 1e-13` assertion) restores exact $2p$ triangle coupling (`L = 1` only at $\ell = 0$, weight `1.0`) and **eliminates the spurious high-density sign flip** in coherent interference (now strictly negative across all 25 densities, `-1.3444%` to `-2.7736%`).
+> 3. **Revision 1 fix (`#14738` review point 2):** The legacy 1-pass `dd > 0.20` refinement missed narrow sub-bin resonances and shifted `E_k = E_r ± dE` inelastic peaks. Upgrading `build_adaptive_e_grid` to a max-heap priority queue with midpoint phase probes (catching narrow $\pi$-wrapping jumps) and $\pm\Delta E$-shifted refinement points certifies $n = 3$ energy-grid convergence to `<= 0.088%` (`adapt_64_05` vs `adapt_256_02`) and `<= 0.020%` (`adapt_128_03` vs `adapt_256_02`).
 
 ### 4.2 Representative B III $2p\text{–}2s$ Widths ($T = 10\,\mathrm{eV}$): Consistent 2nd-DW Eq. (2) vs Unitary $3\times 3$ $K$-Matrix
 
-All ratios are divided by `w_2dw_coul_eV` (same `R_WS`-truncated consistent 2nd-DW Coulomb baseline). Because Kinney et al. ([arXiv:2602.22064](https://arxiv.org/abs/2602.22064), Fig. 5) integrate the unscreened Coulomb dipole tail to $\infty$, at $\rho = 0.40\,\mathrm{g/cm^3}$ our $R_{\mathrm{WS}}$-truncated `w_2dw_coul = 1.9237 eV` is smaller than their Fig. 5(a) Coulomb curve ($\sim 4.5\,\mathrm{eV}$), while `w_de = 0.808 eV` and `w_dtot = 0.276 eV` sit close to their screened curves ($\sim 0.75, 0.25\,\mathrm{eV}$). Full 25-density table is in `data/results_t4.json`.
+All ratios are divided by `w_2dw_coul_eV` (same `R_WS`-truncated consistent 2nd-DW Coulomb baseline). Because Kinney et al. ([arXiv:2602.22064](https://arxiv.org/abs/2602.22064), Fig. 5) integrate the unscreened Coulomb dipole tail to $\infty$, at $\rho = 0.40\,\mathrm{g/cm^3}$ our $R_{\mathrm{WS}}$-truncated `w_2dw_coul = 1.9334 eV` is smaller than their Fig. 5(a) Coulomb curve ($\sim 4.5\,\mathrm{eV}$), while `w_de = 0.8121 eV` and `w_dtot = 0.2776 eV` sit close to their screened curves ($\sim 0.75, 0.25\,\mathrm{eV}$). Full 25-density table is in `data/results_t4.json`.
 
-| $\rho$ ($\mathrm{g/cm^3}$) | $\Delta E$ (eV) | $w_{\mathrm{Coul}}$ (eV) | 2nd-DW AA/C (fine) | 2nd-DW AA/C (coarse) | Unitary/C (`full`) | Coh. interf. shift | Exch. shift | Static $\lambda_{De}$/C | Static $\lambda_D$/C | Dyn. RPA/C |
+| $\rho$ ($\mathrm{g/cm^3}$) | $\Delta E$ (eV) | $w_{\mathrm{Coul}}$ (eV) | 2nd-DW AA/C (adapt) | 2nd-DW AA/C (coarse) | Unitary/C (`full`) | Coh. interf. shift | Exch. shift | Static $\lambda_{De}$/C | Static $\lambda_D$/C | Dyn. RPA/C |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 0.0001 | 4.8902 | 0.001063 | 1.13905 | 1.01341 | 0.86985 | -5.1081% | -4.57% | 0.99806 | 0.99242 | 0.86955 |
-| 0.0003 | 4.9123 | 0.003199 | 0.98823 | 1.12673 | 0.95253 | -0.4290% | -4.89% | 0.99433 | 0.97834 | 0.95163 |
-| 0.0010 | 4.9531 | 0.010742 | 1.12201 | 1.17320 | 1.01549 | -0.5546% | -4.81% | 0.98227 | 0.93555 | 1.01227 |
-| 0.0030 | 5.0065 | 0.033953 | 1.06166 | 1.27875 | 0.96442 | -0.7336% | -4.99% | 0.93706 | 0.81707 | 0.95570 |
-| 0.0050 | 5.0391 | 0.057044 | 1.00016 | 1.12346 | 0.94611 | -0.7790% | -5.00% | 0.90378 | 0.74344 | 0.93259 |
-| 0.0100 | 5.0956 | 0.111344 | 1.06371 | 1.19241 | 0.95485 | -0.8942% | -4.99% | 0.85020 | 0.63965 | 0.92890 |
-| 0.0120 | 5.1166 | 0.131938 | 1.17426 | 1.18009 | 1.03405 | -0.8963% | -4.81% | 0.83470 | 0.61224 | 0.99787 |
-| 0.0160 | 5.1418 | 0.171350 | 1.11889 | 1.23196 | 1.02222 | -0.8755% | -4.97% | 0.80872 | 0.56875 | 0.97615 |
-| 0.0450 | 5.2544 | 0.409191 | 0.93409 | 0.96971 | 0.87058 | -0.5361% | -5.66% | 0.70238 | 0.41554 | 0.77936 |
-| **0.0520** | 5.3112 | 0.466375 | **1.60915** | 1.06136 | **0.96123** | -0.8118% | -5.78% | 0.68453 | 0.39290 | 0.84460 |
-| **0.0600** | 5.3291 | 0.524183 | **1.86534** | 1.43050 | **1.05975** | -0.9465% | -5.65% | 0.66762 | 0.37239 | 0.91527 |
-| **0.0750** | 5.3529 | 0.624976 | **1.56560** | **2.36531** | **1.11653** | -0.7906% | -5.69% | 0.64128 | 0.34170 | 0.90963 |
-| 0.1000 | 5.3857 | 0.780470 | 1.25055 | 1.46070 | 1.05812 | -0.5435% | -6.22% | 0.60626 | 0.30321 | 0.79541 |
-| 0.1500 | 5.4376 | 1.064232 | 1.14255 | 1.14719 | 0.99439 | -0.5308% | -6.73% | 0.55257 | 0.24971 | 0.66280 |
-| 0.2500 | 5.5359 | 1.511918 | 0.92199 | 1.01301 | 0.83034 | -0.2297% | -7.64% | 0.48363 | 0.19008 | 0.45527 |
-| 0.3500 | 5.6396 | 1.798268 | 0.76183 | 0.79191 | 0.70391 | +0.2819% | -8.70% | 0.43928 | 0.15676 | 0.33273 |
-| 0.4000 | 5.6948 | 1.923743 | 0.68576 | 0.70646 | 0.64127 | +0.5237% | -9.30% | 0.42015 | 0.14368 | 0.28530 |
+| 0.0001 | 4.8902 | 0.001068 | 0.89694 | 1.00843 | 0.84086 | -1.3444% | -4.74% | 0.99801 | 0.99228 | 0.84056 |
+| 0.0003 | 4.9123 | 0.003278 | 0.95807 | 1.09969 | 0.91439 | -1.4368% | -4.89% | 0.99437 | 0.97844 | 0.91352 |
+| 0.0010 | 4.9531 | 0.010810 | 1.27006 | 1.16590 | 0.98881 | -1.5539% | -4.88% | 0.98237 | 0.93579 | 0.98580 |
+| 0.0030 | 5.0065 | 0.033982 | 1.12101 | 1.27764 | 0.97524 | -1.7233% | -4.89% | 0.93705 | 0.81703 | 0.96656 |
+| 0.0050 | 5.0391 | 0.056936 | 1.00640 | 1.12558 | 0.94203 | -1.8166% | -4.98% | 0.90378 | 0.74348 | 0.92846 |
+| 0.0090 | 5.0832 | 0.100506 | **6.64065** | 1.15705 | **0.91892** | -1.8802% | -4.93% | 0.85888 | 0.65554 | 0.89675 |
+| 0.0100 | 5.0956 | 0.110346 | **7.93061** | 1.20320 | **0.96538** | -1.9036% | -4.85% | 0.85049 | 0.64025 | 0.93950 |
+| 0.0120 | 5.1166 | 0.130343 | 1.21639 | 1.19452 | 1.04135 | -1.9604% | -4.83% | 0.83521 | 0.61320 | 1.00555 |
+| 0.0160 | 5.1418 | 0.169562 | 1.13628 | 1.24495 | 1.02496 | -2.0038% | -4.95% | 0.80927 | 0.56966 | 0.97840 |
+| 0.0450 | 5.2544 | 0.411883 | 0.93071 | 0.96337 | 0.85372 | -2.1025% | -5.64% | 0.70213 | 0.41522 | 0.76385 |
+| **0.0520** | 5.3112 | 0.468869 | **3.69422** | 1.05572 | **0.95990** | -2.3447% | -5.68% | 0.68434 | 0.39266 | 0.84690 |
+| **0.0600** | 5.3291 | 0.526961 | **1.69078** | 1.42296 | **1.04100** | -2.3809% | -5.63% | 0.66743 | 0.37216 | 0.89784 |
+| **0.0750** | 5.3529 | 0.625188 | **1.55853** | **2.36451** | **1.10135** | -2.2840% | -5.67% | 0.64129 | 0.34172 | 0.89568 |
+| 0.1000 | 5.3857 | 0.778502 | 1.25413 | 1.46439 | 1.04301 | -2.2771% | -6.18% | 0.60640 | 0.30337 | 0.78267 |
+| 0.1500 | 5.4376 | 1.061216 | 1.14304 | 1.15045 | 0.97575 | -2.5175% | -6.71% | 0.55274 | 0.24988 | 0.64897 |
+| 0.2500 | 5.5359 | 1.510587 | 0.92677 | 1.01390 | 0.81312 | -2.7736% | -7.57% | 0.48373 | 0.19017 | 0.44495 |
+| 0.3500 | 5.6396 | 1.807216 | 0.76149 | 0.78799 | 0.68280 | -2.6565% | -8.67% | 0.43917 | 0.15667 | 0.32233 |
+| 0.4000 | 5.6948 | 1.933398 | 0.68468 | 0.70293 | 0.62048 | -2.5656% | -9.27% | 0.42005 | 0.14360 | 0.27574 |
+
+#### Energy-Grid Convergence Near $n = 3$ (`n3_energy_convergence`, eV)
+
+Directly comparing legacy 1-pass `dd > 0.20` refinement (`base_e_pts = 56, 112, 224, 448`, reproducing the reviewer's `0.978 -> 0.890 -> 0.811 eV` drop at `0.060 g/cm^3`) against our priority-queue recursive midpoint-probed `±dE` adaptive grid (`adapt_64_05`, `adapt_128_03`, `adapt_256_02`):
+
+| $\rho$ ($\mathrm{g/cm^3}$) | `legacy_56` | `legacy_112` | `legacy_224` | `legacy_448` | `adapt_64_05` | `adapt_128_03` | `adapt_256_02` | `adapt` err (`64→256`) | `adapt` err (`128→256`) | Unitary `adapt_256_02` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.052 | 0.750469 | 1.620282 | 1.657064 | 1.618798 | 1.732106 | 1.733265 | **1.733584** | **0.085%** | **0.018%** | 0.450295 (`0.96029`) |
+| 0.060 | 0.977778 | 0.880106 | 0.890076 | 0.811469 | 0.890973 | 0.891357 | **0.891439** | **0.052%** | **0.009%** | 0.548763 (`1.04123`) |
+| 0.075 | 0.978465 | 0.972283 | 1.007138 | 0.961891 | 0.974376 | 0.975033 | **0.975230** | **0.088%** | **0.020%** | 0.688922 (`1.09630`) |
 
 Key takeaways:
-- **Resonance-resolution sensitivity in 2nd-DW Eq. (2):** Coarse vs fine energy grids shift `w_2dw_aa` by up to **`51.612%`** ($\rho = 0.052\,\mathrm{g/cm^3}$) and `-33.810%` ($\rho = 0.075\,\mathrm{g/cm^3}$, coarse `2.36531` vs fine `1.56560`).
-- **Unitarization smooths the $n=3$ spike:** While consistent 2nd-DW spikes to `1.86534` at $0.060\,\mathrm{g/cm^3}$, the unitary $3\times 3$ $K$-matrix moves smoothly through `0.87058 -> 0.96123 -> 1.05975 -> 1.11653 -> 1.05812` and falls to `0.64127` at `0.40 g/cm^3`.
-- **Coherent $S_\alpha S_\beta^*$ interference shift:** Ranges from **`-5.1081%`** ($\rho = 10^{-4}$) and `-0.43%` to `-0.95%` ($\rho = 3\times 10^{-4}\text{–}0.15$), flipping sign to `+0.2819%` ($0.35$) and `+0.5237%` ($0.40$)—leaving the $n=3$ smoothing intact while quantitatively accounting for the cross term omitted in `#11598` rev-2.
+- **Resonance-resolution sensitivity in 2nd-DW Eq. (2):** Comparing the unrefined 28-pt baseline against our converged adaptive grid gives shifts of up to **`559.126%`** ($\rho = 0.010\,\mathrm{g/cm^3}$), `473.928%` ($\rho = 0.009\,\mathrm{g/cm^3}$), `249.926%` ($\rho = 0.052\,\mathrm{g/cm^3}$), `18.821%` ($\rho = 0.060\,\mathrm{g/cm^3}$), and `-34.086%` ($\rho = 0.075\,\mathrm{g/cm^3}$). Note that `legacy_448` at `0.060 g/cm^3` drops to `0.811469 eV` (and `w_coul` dips `1.5%` from `0.5270` to `0.5192 eV`) because single-pass `dd > 0.20` and coarse linear bins near the `2s -> 2p` excitation step at $\Delta E = 5.33\,\mathrm{eV}$ under-resolve the peak; the recursive midpoint-probed `±dE` adaptive grid converges monotonically to `0.891439 ± 0.0005 eV` (`0.052%` at `64/0.05`, `0.009%` at `128/0.03`). (Across the three $n=3$ densities, `w_2dw_coul` shifts by `< 0.02%` at `0.052/0.060` and `+0.51%` at `0.075` from `0.625188` to `0.628405 eV`, moving the `0.075` ratios from `1.55853 / 1.10135` to `1.55191 / 1.09630`.)
+- **Unitarization smooths both $n=4$ and $n=3$ spikes:** While converged 2nd-DW explodes to `6.641–7.931` at $0.009\text{–}0.010\,\mathrm{g/cm^3}$ and `3.694 / 1.691 / 1.559` at $0.052 / 0.060 / 0.075\,\mathrm{g/cm^3}$, the unitary $3\times 3$ $K$-matrix remains smooth everywhere (`0.919, 0.965` at $n=4$; `0.854 -> 0.960 -> 1.041 -> 1.101 -> 1.043` across $n=3$) and falls to `0.62048` at `0.40 g/cm^3`.
+- **Coherent $S_\alpha S_\beta^*$ interference shift (strictly negative after $\ell = 0$ fix):** Ranges monotonically negative from **`-1.3444%`** ($\rho = 10^{-4}$) through `-1.9036%` ($0.010$) and `-2.3809%` ($0.060$) to **`-2.7736%`** ($0.25$) and **`-2.5656%`** ($0.40\,\mathrm{g/cm^3}$)—there is **no** high-density sign flip once the unphysical `L = 0` term at $\ell = 0$ is removed.
 - **Occupation jump diagnostic (literal frozen-core $f_{n\ge 2}=0$ vs spectator-continuous $f_{\mathrm{FD}}$ for $n\ge 3$):** At $\rho = 0.035, 0.045, 0.055, 0.075\,\mathrm{g/cm^3}$, $\mu_{\mathrm{lit}} - \mu_{\mathrm{spec}} = +1.6163, +0.9817, +0.0488, -6.2\times 10^{-6}\,\mathrm{eV}$ and $E_{2p,\mathrm{lit}} - E_{2p,\mathrm{spec}} = -1.0038, -0.5238, -0.0556, -2.8\times 10^{-5}\,\mathrm{eV}$.
-- **Convergence at $\rho = 0.016\,\mathrm{g/cm^3}$:** Coarse $(320, \ell_{\max}=6)$ / medium $(480, 8)$ / fine $(640, 10)$ yield `w_2dw_aa = 0.17707 / 0.19172 / 0.19829 eV` (med vs fine **`3.310%`**) and `w_u_full = 0.16290 / 0.17516 / 0.18068 eV` (med vs fine **`3.058%`**).
+- **Convergence at $\rho = 0.016\,\mathrm{g/cm^3}$:** Coarse $(320, \ell_{\max}=6)$ / medium $(480, 8)$ / fine $(640, 10)$ yield `w_2dw_aa = 0.17918 / 0.19267 / 0.19847 eV` (med vs fine **`2.922%`**) and `w_u_full = 0.16215 / 0.17379 / 0.17886 eV` (med vs fine **`2.832%`**).
 - **Entry-point crossover excitation cross sections ($\rho = 0.016\,\mathrm{g/cm^3}$, $E_{\mathrm{th}} = 5.1418\,\mathrm{eV}$, 60 points):** The $4f$ shape resonance peaks at $E = 6.518\,\mathrm{eV}$ (`peak_dos_aa = 805.28` at `1.3015 eV` above threshold), where 2nd-DW gives `39.3382 πa_0^2` while the unitary $K$-matrix separates true excitation (`24.1662 πa_0^2`) from resonant recapture (`6.5368 πa_0^2`).
-- **Residual note:** 24 of 25 B III densities converge to `scf_resid <= 9.99e-6`; one point ($\rho = 0.009\,\mathrm{g/cm^3}$) stalls at `scf_resid = 6.884e-4` (still smooth against neighboring `0.008` and `0.010 g/cm^3` rows).
+- **Residual note:** 24 of 25 B III densities converge to `scf_resid <= 9.99e-6`; one point ($\rho = 0.009\,\mathrm{g/cm^3}$) stalls at `scf_resid = 6.884e-4` (with `max_3x3_unitarity_err = 3.418e-14` on its narrow $n=4$ resonance peak, still unitary to 13+ digits).
 
 ---
 
@@ -207,4 +222,4 @@ Because $\omega \approx I_{2p} \approx 56\,\mathrm{eV} \approx 3.6\,\omega_{pe}$
 10. J.-C. Pain, D. Benredjem, [arXiv:2102.00318](https://arxiv.org/abs/2102.00318) (Feb 2021, PWB + Pauli blocking)
 11. J.-C. Pain, D. Benredjem, A. Calisti, S. Ferri, [Zenodo 7954274](https://zenodo.org/records/7954274) (May 2023, DOI [10.5281/zenodo.7954274](https://doi.org/10.5281/zenodo.7954274))
 
-Adversarial verification: `scripts/tamper_tests.py` rejects **`34/34`** mutated formulas, corrupted JSONs, invalid C++ output path, and forbidden optimization flags (`-O`, `-OO`, `PYTHONOPTIMIZE=1/2` returning literal exit code `2`).
+Adversarial verification: `scripts/tamper_tests.py` rejects **`36/36`** mutated formulas, corrupted JSONs, invalid C++ output path, `l=0` `max(0, l-1)` sector weight sum bug, `n=3` energy-grid convergence gate, and forbidden optimization flags (`-O`, `-OO`, `PYTHONOPTIMIZE=1/2` returning literal exit code `2`).

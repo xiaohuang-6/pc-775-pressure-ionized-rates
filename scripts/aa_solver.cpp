@@ -17,6 +17,7 @@
 #include <iostream>
 #include <limits>
 #include <numeric>
+#include <queue>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -868,14 +869,21 @@ struct AAResult {
     int l_max_scf = 0;
 };
 
-// Build adaptive energy grid that detects rapid phase-shift jumps (resonances) and refines them
+// Build adaptive energy grid that detects rapid phase-shift jumps (resonances) and refines them.
+// Default mode uses a max-heap priority queue with midpoint probes (catches narrow pi-wrapping
+// resonances) and shifts refined resonance points by +/- dE_trans so elastic/de-excitation
+// (E_k = E_r) and excitation (E_k = E_r +/- dE) resonances are all resolved equally.
 std::vector<std::pair<double, double>> build_adaptive_e_grid(
     const LogGrid& g,
     const std::vector<double>& V,
     double T,
     int lmax_res,
     int base_pts = 80,
-    bool refine = true
+    bool refine = true,
+    double dE_trans = 0.0,
+    double dd_tol = 0.05,
+    int max_extra = 220,
+    bool legacy_single_pass = false
 ) {
     double E_max = std::max(14.0 * T, 4.0);
     // Log-uniform hybrid base nodes
@@ -891,8 +899,8 @@ std::vector<std::pair<double, double>> build_adaptive_e_grid(
         edges.push_back(e_split + (E_max - e_split) * static_cast<double>(i) / n_lin);
     }
 
-    if (refine) {
-        // Scan phase shifts for narrow resonances (rapid jumps in delta_l) and subdivide intervals
+    if (refine && legacy_single_pass) {
+        // Legacy 1-pass subdivision (kept for SCF and direct convergence comparison)
         std::vector<double> extra;
         std::vector<double> Ptmp;
         for (int l = 1; l <= lmax_res; ++l) {
@@ -903,7 +911,6 @@ std::vector<std::pair<double, double>> build_adaptive_e_grid(
                 while (dd < -PI / 2) dd += PI;
                 while (dd > PI / 2) dd -= PI;
                 if (dd > 0.20) {
-                    // Subdivide interval finely to locate and resolve resonance peak
                     double a = edges[i - 1], b = edges[i];
                     for (int k = 1; k < 12; ++k) {
                         extra.push_back(a + (b - a) * (static_cast<double>(k) / 12.0));
@@ -913,8 +920,90 @@ std::vector<std::pair<double, double>> build_adaptive_e_grid(
             }
         }
         edges.insert(edges.end(), extra.begin(), extra.end());
+    } else if (refine) {
+        auto wrap_pi = [](double d) {
+            while (d < -PI / 2) d += PI;
+            while (d > PI / 2) d -= PI;
+            return d;
+        };
+        auto phase_vec = [&](double E) {
+            std::vector<double> dv(static_cast<size_t>(lmax_res), 0.0);
+            std::vector<double> Ptmp;
+            for (int l = 1; l <= lmax_res; ++l) {
+                dv[static_cast<size_t>(l - 1)] = solve_continuum(g, V, l, E, Ptmp, true);
+            }
+            return dv;
+        };
+        auto max_jump_mid = [&](const std::vector<double>& da, const std::vector<double>& dm, const std::vector<double>& db) {
+            double mx = 0.0;
+            for (int l = 0; l < lmax_res; ++l) {
+                double d1 = std::abs(wrap_pi(dm[static_cast<size_t>(l)] - da[static_cast<size_t>(l)]));
+                double d2 = std::abs(wrap_pi(db[static_cast<size_t>(l)] - dm[static_cast<size_t>(l)]));
+                if (d1 + d2 > mx) mx = d1 + d2;
+            }
+            return mx;
+        };
+
+        struct ResInterval {
+            double a = 0.0;
+            double m = 0.0;
+            double b = 0.0;
+            double jump = 0.0;
+            int depth = 0;
+            std::vector<double> da, dm, db;
+            bool operator<(const ResInterval& o) const { return jump < o.jump; }
+        };
+
+        std::vector<std::vector<double>> base_d(edges.size());
+        for (size_t i = 0; i < edges.size(); ++i) base_d[i] = phase_vec(edges[i]);
+
+        std::priority_queue<ResInterval> pq;
+        for (size_t i = 0; i + 1 < edges.size(); ++i) {
+            double a = edges[i], b = edges[i + 1];
+            double m = 0.5 * (a + b);
+            auto dm = phase_vec(m);
+            double jmp = max_jump_mid(base_d[i], dm, base_d[i + 1]);
+            if (jmp > dd_tol) {
+                pq.push(ResInterval{a, m, b, jmp, 0, base_d[i], std::move(dm), base_d[i + 1]});
+            }
+        }
+
+        std::vector<double> extra;
+        while (!pq.empty() && static_cast<int>(extra.size()) < max_extra) {
+            ResInterval it = pq.top();
+            pq.pop();
+            if (it.jump <= dd_tol) break;
+            extra.push_back(it.m);
+            if (it.depth + 1 >= 10 || 0.5 * (it.b - it.a) <= 1e-6 * (1.0 + it.a)) continue;
+
+            double ml = 0.5 * (it.a + it.m);
+            auto dml = phase_vec(ml);
+            double jl = max_jump_mid(it.da, dml, it.dm);
+            if (jl > dd_tol) {
+                pq.push(ResInterval{it.a, ml, it.m, jl, it.depth + 1, it.da, std::move(dml), it.dm});
+            }
+
+            double mr = 0.5 * (it.m + it.b);
+            auto dmr = phase_vec(mr);
+            double jr = max_jump_mid(it.dm, dmr, it.db);
+            if (jr > dd_tol) {
+                pq.push(ResInterval{it.m, mr, it.b, jr, it.depth + 1, it.dm, std::move(dmr), it.db});
+            }
+        }
+
+        std::vector<double> shifted;
+        if (dE_trans > 0.0) {
+            for (double e : extra) {
+                if (e + dE_trans < E_max) shifted.push_back(e + dE_trans);
+                if (e - dE_trans > 1e-5) shifted.push_back(e - dE_trans);
+            }
+        }
+        edges.insert(edges.end(), extra.begin(), extra.end());
+        edges.insert(edges.end(), shifted.begin(), shifted.end());
+    }
+
+    if (refine) {
         std::sort(edges.begin(), edges.end());
-        // Deduplicate very close points
         std::vector<double> uniq;
         for (double e : edges) {
             if (uniq.empty() || e - uniq.back() > 1e-7 * (1.0 + e)) uniq.push_back(e);
@@ -977,7 +1066,7 @@ AAResult solve_aa_scf(
     const int Ng = res.grid.N;
     for (int iter = 1; iter <= max_iter; ++iter) {
         if (iter == 12 || iter == 28) {
-            e_quad = build_adaptive_e_grid(res.grid, res.V, T, 7, 68, true);
+            e_quad = build_adaptive_e_grid(res.grid, res.V, T, 7, 68, true, 0.0, 0.12, 200, true);
         }
         res.bounds = find_bound_states(res.grid, res.V, Z, 5, 6);
 
@@ -1284,19 +1373,20 @@ struct WidthResult {
     int n_res_detected = 0;
 };
 
-// Compute B III 2p-2s cross sections and line widths (all baselines consistently!)
-WidthResult compute_biii_widths(
+// Compute B III 2p-2s cross sections and line widths on a pre-solved AA state
+WidthResult compute_biii_widths_on_aa(
     double rho_gcc,
+    const AAResult& aa,
     double T_eV,
-    int N_r,
     int lmax_w,
     int base_e_pts,
     bool refine_res = true,
-    bool spectator_n3 = false
+    double dd_tol = 0.05,
+    int max_extra = 220,
+    bool legacy_single_pass = false
 ) {
     WidthResult out;
     out.rho = rho_gcc;
-    AAResult aa = solve_aa_scf(5.0, rho_gcc, M_B_U, T_eV, N_r, 10, true, spectator_n3);
     out.R_WS = aa.R_WS;
     out.mu_eV = aa.mu * HA_TO_EV;
     out.scf_resid = aa.scf_resid;
@@ -1359,8 +1449,8 @@ WidthResult compute_biii_widths(
         V1_bethe[static_cast<size_t>(i)] = D_sp / (r * r);
     }
 
-    // Adaptive energy grid for perturber energy E_k (plus shifted points around threshold dE)
-    auto e_quad = build_adaptive_e_grid(aa.grid, aa.V, T, 7, base_e_pts, refine_res);
+    // Adaptive energy grid for perturber energy E_k (shifted +/- dE around resonances when refine_res && !legacy_single_pass)
+    auto e_quad = build_adaptive_e_grid(aa.grid, aa.V, T, 7, base_e_pts, refine_res, dE, dd_tol, max_extra, legacy_single_pass);
     // Count detected resonances via positive delta_l jump scan
     {
         std::vector<double> Pt;
@@ -1669,13 +1759,16 @@ WidthResult compute_biii_widths(
             double el_b_half = 0.5 * std::norm(cd(1.0, 0.0) - S_b);
             double el_a_half_avg = 0.0;
             double inel_a_half_avg = 0.0;
-            for (int L = std::max(0, l - 1); L <= l + 1; ++L) {
+            double wt_sum = 0.0;
+            for (int L = std::abs(l - 1); L <= l + 1; ++L) {
                 double wtL = static_cast<double>(2 * L + 1) / (3.0 * (2.0 * l + 1.0));
+                wt_sum += wtL;
                 cd S_a = (L == l) ? get_S2p_diag_quad(l, Ek, 1.0) : get_diag_S(build_S_sector(L, Eq_down, Ek, -1, 1.0, 1.0), 1, l);
                 re_full_l += wtL * std::real(cd(1.0, 0.0) - S_a * std::conj(S_b));
                 el_a_half_avg += wtL * 0.5 * std::norm(cd(1.0, 0.0) - S_a);
                 inel_a_half_avg += wtL * 0.5 * (1.0 - std::norm(S_a));
             }
+            if (std::abs(wt_sum - 1.0) > 1e-13) throw std::runtime_error("Sector weight sum != 1 in full loop");
             sum_u_full += (2.0 * l + 1.0) * re_full_l;
             // Incoherent sum-of-squares (drops -Re(dS_a dS_b*) cross interference!)
             sum_u_noint += (2.0 * l + 1.0) * (el_b_half + el_a_half_avg + inel_b_half + inel_a_half_avg);
@@ -1685,22 +1778,28 @@ WidthResult compute_biii_widths(
             for (int Ssp : {0, 1}) {
                 double wtS = (Ssp == 0) ? 0.25 : 0.75;
                 cd Sb_s = get_diag_S(build_S_sector(l, Ek, Eq_up, Ssp, 1.0, 1.0), 0, l);
-                for (int L = std::max(0, l - 1); L <= l + 1; ++L) {
+                double wt_sum_s = 0.0;
+                for (int L = std::abs(l - 1); L <= l + 1; ++L) {
                     double wtL = static_cast<double>(2 * L + 1) / (3.0 * (2.0 * l + 1.0));
+                    wt_sum_s += wtL;
                     cd Sa_s = (L == l) ? get_S2p_diag_quad(l, Ek, 1.0) : get_diag_S(build_S_sector(L, Eq_down, Ek, Ssp, 1.0, 1.0), 1, l);
                     re_ex_l += wtS * wtL * std::real(cd(1.0, 0.0) - Sa_s * std::conj(Sb_s));
                 }
+                if (std::abs(wt_sum_s - 1.0) > 1e-13) throw std::runtime_error("Sector weight sum != 1 in exchange loop");
             }
             sum_u_exch += (2.0 * l + 1.0) * re_ex_l;
 
             // With dynamic electron-RPA screening + coherent interference
             cd Sb_r = get_diag_S(build_S_sector(l, Ek, Eq_up, -1, rpa_el_fac, rpa_inel_fac), 0, l);
             double re_rpa_l = 0.0;
-            for (int L = std::max(0, l - 1); L <= l + 1; ++L) {
+            double wt_sum_r = 0.0;
+            for (int L = std::abs(l - 1); L <= l + 1; ++L) {
                 double wtL = static_cast<double>(2 * L + 1) / (3.0 * (2.0 * l + 1.0));
+                wt_sum_r += wtL;
                 cd Sa_r = (L == l) ? get_S2p_diag_quad(l, Ek, rpa_el_fac) : get_diag_S(build_S_sector(L, Eq_down, Ek, -1, rpa_el_fac, rpa_inel_fac), 1, l);
                 re_rpa_l += wtL * std::real(cd(1.0, 0.0) - Sa_r * std::conj(Sb_r));
             }
+            if (std::abs(wt_sum_r - 1.0) > 1e-13) throw std::runtime_error("Sector weight sum != 1 in RPA loop");
             sum_u_rpa += (2.0 * l + 1.0) * re_rpa_l;
         }
         w_u_no_int += pref_smat * boltz * sum_u_noint * dEw;
@@ -1719,6 +1818,22 @@ WidthResult compute_biii_widths(
     out.w_u_full_exch_eV = w_u_exch * HA_TO_EV;
     out.w_u_full_rpa_eV = w_u_rpa * HA_TO_EV;
     return out;
+}
+
+WidthResult compute_biii_widths(
+    double rho_gcc,
+    double T_eV,
+    int N_r,
+    int lmax_w,
+    int base_e_pts,
+    bool refine_res = true,
+    bool spectator_n3 = false,
+    double dd_tol = 0.05,
+    int max_extra = 220,
+    bool legacy_single_pass = false
+) {
+    AAResult aa = solve_aa_scf(5.0, rho_gcc, M_B_U, T_eV, N_r, 10, true, spectator_n3);
+    return compute_biii_widths_on_aa(rho_gcc, aa, T_eV, lmax_w, base_e_pts, refine_res, dd_tol, max_extra, legacy_single_pass);
 }
 
 // Entry-point crossover profile: B III 2s -> 2p excitation cross section across the n=4 (4f)
@@ -1977,7 +2092,7 @@ int main(int argc, char** argv) {
 
         const int N_r = quick ? 360 : 520;
         const int lmax_w = quick ? 6 : 8;
-        const int base_e = quick ? 36 : 56;
+        const int base_e = quick ? 36 : 64;
 
         os << "  \"b_iii_scan\": [\n";
         bool first_row = true;
@@ -1985,8 +2100,9 @@ int main(int argc, char** argv) {
             std::cerr << "[aa_solver] B III rho=" << rhos[i] << " (" << (i + 1) << "/" << rhos.size() << ")\n" << std::flush;
             WidthResult w;
             try {
-                w = compute_biii_widths(rhos[i], 10.0, N_r, lmax_w, base_e, true, false);
-                WidthResult wc = compute_biii_widths(rhos[i], 10.0, N_r, lmax_w, 28, false, false);
+                AAResult aa = solve_aa_scf(5.0, rhos[i], M_B_U, 10.0, N_r, 10, true, false);
+                w = compute_biii_widths_on_aa(rhos[i], aa, 10.0, lmax_w, base_e, true, 0.05, 220, false);
+                WidthResult wc = compute_biii_widths_on_aa(rhos[i], aa, 10.0, lmax_w, 28, false, 0.05, 0, true);
                 w.w_2dw_aa_coarse_eV = wc.w_2dw_aa_eV;
             } catch (const std::exception& ex) {
                 std::cerr << "[aa_solver] SKIP rho=" << rhos[i] << ": " << ex.what() << "\n" << std::flush;
@@ -2038,14 +2154,46 @@ int main(int argc, char** argv) {
         os << "  ],\n";
 
         // Numerical convergence check at rho = 1.6e-2 g/cc (n=4 resonance regime!)
-        WidthResult conv1 = compute_biii_widths(1.6e-2, 10.0, 320, 6, 40, true, false);
-        WidthResult conv2 = compute_biii_widths(1.6e-2, 10.0, 480, 8, 56, true, false);
-        WidthResult conv3 = compute_biii_widths(1.6e-2, 10.0, 640, 10, 72, true, false);
+        WidthResult conv1 = compute_biii_widths(1.6e-2, 10.0, 320, 6, 40, true, false, 0.08, 160, false);
+        WidthResult conv2 = compute_biii_widths(1.6e-2, 10.0, 480, 8, 64, true, false, 0.05, 220, false);
+        WidthResult conv3 = compute_biii_widths(1.6e-2, 10.0, 640, 10, 96, true, false, 0.03, 300, false);
         os << "  \"convergence_rho_0p016\": [\n"
            << "    {\"level\": \"coarse\", \"N_r\": 320, \"lmax\": 6, \"w_2dw_aa_eV\": " << conv1.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv1.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv1.w_u_full_eV << "},\n"
            << "    {\"level\": \"medium\", \"N_r\": 480, \"lmax\": 8, \"w_2dw_aa_eV\": " << conv2.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv2.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv2.w_u_full_eV << "},\n"
            << "    {\"level\": \"fine\",   \"N_r\": 640, \"lmax\": 10, \"w_2dw_aa_eV\": " << conv3.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv3.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv3.w_u_full_eV << "}\n"
            << "  ],\n";
+
+        // Energy-grid convergence study across the n=3 pressure-ionization threshold (0.052, 0.060, 0.075 g/cc),
+        // comparing legacy 1-pass refinement (56, 112, 224, 448) against recursive midpoint-probed +/-dE refinement.
+        std::cerr << "[aa_solver] n=3 energy-grid convergence study\n" << std::flush;
+        const std::vector<double> n3_rhos = {0.052, 0.060, 0.075};
+        os << "  \"n3_energy_convergence\": [\n";
+        for (size_t ir = 0; ir < n3_rhos.size(); ++ir) {
+            double r3 = n3_rhos[ir];
+            AAResult aa3 = solve_aa_scf(5.0, r3, M_B_U, 10.0, N_r, 10, true, false);
+            struct GridCfg { const char* name; int base_e; double tol; int max_ex; bool legacy; };
+            const std::vector<GridCfg> cfgs = {
+                {"legacy_56",   56,  0.20, 0,   true},
+                {"legacy_112",  112, 0.20, 0,   true},
+                {"legacy_224",  224, 0.20, 0,   true},
+                {"legacy_448",  448, 0.20, 0,   true},
+                {"adapt_64_05", 64,  0.05, 220, false},
+                {"adapt_128_03", 128, 0.03, 340, false},
+                {"adapt_256_02", 256, 0.02, 480, false}
+            };
+            os << "    {\"rho_gcc\": " << r3 << ", \"grids\": [\n";
+            for (size_t ic = 0; ic < cfgs.size(); ++ic) {
+                const auto& c = cfgs[ic];
+                WidthResult wr = compute_biii_widths_on_aa(r3, aa3, 10.0, lmax_w, c.base_e, true, c.tol, c.max_ex, c.legacy);
+                os << "      {\"grid\": \"" << c.name << "\", \"n_e_pts\": " << wr.n_e_pts
+                   << ", \"w_2dw_aa_eV\": " << wr.w_2dw_aa_eV
+                   << ", \"w_2dw_coul_eV\": " << wr.w_2dw_coul_eV
+                   << ", \"w_u_full_eV\": " << wr.w_u_full_eV << "}"
+                   << (ic + 1 < cfgs.size() ? "," : "") << "\n";
+            }
+            os << "    ]}" << (ir + 1 < n3_rhos.size() ? "," : "") << "\n";
+        }
+        os << "  ],\n";
 
         // Entry-point crossover excitation cross sections for B III 2s -> 2p at rho = 1.6e-2 g/cc
         double e_th_16 = 0.0;

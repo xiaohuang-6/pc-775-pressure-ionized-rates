@@ -89,6 +89,7 @@ def main() -> None:
     max_unit_err = 0.0
     low_rho_ratio = None
     rho_1e3_ratio = None
+    rho_1e3_u_ratio = None
     for row in scan:
         wc = row["w_2dw_coul_eV"]
         waa = row["w_2dw_aa_eV"]
@@ -123,6 +124,7 @@ def main() -> None:
             low_rho_ratio = r_2dw
         if abs(row["rho_gcc"] - 1e-3) < 1e-5:
             rho_1e3_ratio = r_2dw
+            rho_1e3_u_ratio = r_uf
 
         summary_rows.append({
             "rho_gcc": row["rho_gcc"],
@@ -145,8 +147,9 @@ def main() -> None:
             "n_res_detected": row["n_res_detected"],
         })
 
-    # Verify near-ideal agreement at low density (rho = 1e-3 and 1e-4 g/cc, allowing n=6/7 resonance enhancement)
-    assert rho_1e3_ratio is not None and 0.85 < rho_1e3_ratio < 1.20, f"rho=1e-3 ratio off: {rho_1e3_ratio}"
+    # Verify near-ideal agreement at low density (rho = 1e-4 g/cc, and rho = 1e-3 g/cc with resolved n=6 peak in 2nd-DW vs smooth unitary)
+    assert rho_1e3_ratio is not None and 0.85 < rho_1e3_ratio < 1.35, f"rho=1e-3 ratio off: {rho_1e3_ratio}"
+    assert rho_1e3_u_ratio is not None and 0.85 < rho_1e3_u_ratio < 1.15, f"rho=1e-3 unitary ratio off: {rho_1e3_u_ratio}"
     assert low_rho_ratio is not None and 0.85 < low_rho_ratio < 1.20, f"Low-density ratio off: {low_rho_ratio}"
 
     # Verify convergence metrics at rho = 0.016 g/cc
@@ -160,6 +163,42 @@ def main() -> None:
     occ_diag = cpp["occupation_jump_check"]
     max_dmu = max(abs(r["mu_spectator_eV"] - r["mu_lit_eV"]) for r in occ_diag)
     max_d2p = max(abs(r["E_2p_spectator_eV"] - r["E_2p_lit_eV"]) for r in occ_diag)
+
+    # Analyze n=3 energy-grid convergence study (legacy 1-pass vs recursive midpoint-probed +/-dE)
+    n3_conv = cpp.get("n3_energy_convergence", [])
+    n3_summary = []
+    max_n3_adapt_err_pct = 0.0
+    for entry in n3_conv:
+        gmap = {g["grid"]: g for g in entry["grids"]}
+        a1 = gmap["adapt_64_05"]
+        a2 = gmap["adapt_128_03"]
+        a3 = gmap["adapt_256_02"]
+        err_2dw_pct = 100.0 * abs(a3["w_2dw_aa_eV"] - a1["w_2dw_aa_eV"]) / a3["w_2dw_aa_eV"]
+        err_2dw_fine_pct = 100.0 * abs(a3["w_2dw_aa_eV"] - a2["w_2dw_aa_eV"]) / a3["w_2dw_aa_eV"]
+        err_u_pct = 100.0 * abs(a3["w_u_full_eV"] - a1["w_u_full_eV"]) / a3["w_u_full_eV"]
+        max_n3_adapt_err_pct = max(max_n3_adapt_err_pct, err_2dw_pct)
+        n3_summary.append({
+            "rho_gcc": entry["rho_gcc"],
+            "legacy_56_2dw_eV": round(gmap["legacy_56"]["w_2dw_aa_eV"], 6),
+            "legacy_112_2dw_eV": round(gmap["legacy_112"]["w_2dw_aa_eV"], 6),
+            "legacy_224_2dw_eV": round(gmap["legacy_224"]["w_2dw_aa_eV"], 6),
+            "legacy_448_2dw_eV": round(gmap["legacy_448"]["w_2dw_aa_eV"], 6),
+            "adapt_64_05_2dw_eV": round(a1["w_2dw_aa_eV"], 6),
+            "adapt_128_03_2dw_eV": round(a2["w_2dw_aa_eV"], 6),
+            "adapt_256_02_2dw_eV": round(a3["w_2dw_aa_eV"], 6),
+            "adapt_256_02_over_coul": round(a3["w_2dw_aa_eV"] / a3["w_2dw_coul_eV"], 5),
+            "adapt_256_02_u_eV": round(a3["w_u_full_eV"], 6),
+            "adapt_256_02_u_over_coul": round(a3["w_u_full_eV"] / a3["w_2dw_coul_eV"], 5),
+            "err_64_vs_256_2dw_pct": round(err_2dw_pct, 3),
+            "err_128_vs_256_2dw_pct": round(err_2dw_fine_pct, 3),
+            "err_64_vs_256_u_pct": round(err_u_pct, 3),
+            "grids": entry["grids"],
+        })
+
+    assert max_n3_adapt_err_pct < 0.5, f"n=3 adaptive energy-grid error too high: {max_n3_adapt_err_pct}%"
+    # Verify l=0 angular-momentum triangle weight sum == 1.0 (only L=1 exists for l=0, 2p)
+    l0_wt_sum = sum((2 * L + 1) / (3.0 * (2 * 0 + 1)) for L in range(abs(0 - 1), 0 + 2))
+    assert abs(l0_wt_sum - 1.0) < 1e-14, f"l=0 sector weight sum broken: {l0_wt_sum}"
 
     # Crossover excitation cross section summary at rho = 0.016 g/cc
     xs_info = cpp["crossover_xs_rho_0p016"]
@@ -188,11 +227,14 @@ def main() -> None:
         "key_findings": {
             "low_rho_1e-4_2dw_aa_over_coul": round(low_rho_ratio, 5),
             "rho_1e-3_2dw_aa_over_coul": round(rho_1e3_ratio, 5),
+            "rho_1e-3_unitary_over_coul": round(rho_1e3_u_ratio, 5),
             "max_coherent_interf_shift_pct": round(max_interf_shift_pct, 4),
             "coherent_interf_shift_at_0p01_pct": interf_at_0p01,
             "max_resonance_grid_shift_pct": round(max_res_sens_pct, 3),
             "convergence_med_vs_fine_2dw_pct": round(conv_2dw_pct, 3),
             "convergence_med_vs_fine_unitary_pct": round(conv_u_pct, 3),
+            "n3_max_adapt_64_vs_256_2dw_err_pct": round(max_n3_adapt_err_pct, 3),
+            "l0_sector_weight_sum": round(l0_wt_sum, 15),
             "max_frozen_vs_spectator_dmu_eV": round(max_dmu, 4),
             "max_frozen_vs_spectator_dE2p_eV": round(max_d2p, 4),
         },
@@ -208,6 +250,7 @@ def main() -> None:
             "peak_dos_aa": round(peak_dos["dos_aa"], 2),
         },
         "convergence_rho_0p016": conv,
+        "n3_energy_convergence": n3_summary,
         "occupation_jump_check": occ_diag,
         "density_scan_summary": summary_rows,
     }

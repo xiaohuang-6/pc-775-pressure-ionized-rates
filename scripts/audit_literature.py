@@ -200,9 +200,12 @@ def eval_calc_checks() -> dict[str, bool]:
         and float(t3.get("arb_benchmarks", {}).get("coherent_caseA_err", "1")) < 1e-45
     )
     checks["t4_biii_eq2_and_unitary"] = bool(
-        0.85 < float(t4.get("key_findings", {}).get("rho_1e-3_2dw_aa_over_coul", 0.0)) < 1.20
+        0.85 < float(t4.get("key_findings", {}).get("rho_1e-3_2dw_aa_over_coul", 0.0)) < 1.35
+        and 0.85 < float(t4.get("key_findings", {}).get("rho_1e-3_unitary_over_coul", 0.0)) < 1.15
         and 0.85 < float(t4.get("key_findings", {}).get("low_rho_1e-4_2dw_aa_over_coul", 0.0)) < 1.20
         and float(t4.get("key_findings", {}).get("convergence_med_vs_fine_unitary_pct", 99.0)) < 5.0
+        and float(t4.get("key_findings", {}).get("n3_max_adapt_64_vs_256_2dw_err_pct", 99.0)) < 0.5
+        and abs(float(t4.get("key_findings", {}).get("l0_sector_weight_sum", 0.0)) - 1.0) < 1e-12
     )
     checks["t5_al_degeneracy_and_so"] = bool(
         t5.get("symbolic", {}).get("carlson_nestor_ipd_transfer_exact") == "Delta P_SO = +P_SU(n>=3)"

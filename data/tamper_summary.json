@@ -1,7 +1,7 @@
 {
   "all_rejected": true,
-  "n_rejected": 34,
-  "n_tests": 34,
+  "n_rejected": 36,
+  "n_tests": 36,
   "tests": [
     {
       "rejected": true,
@@ -122,6 +122,14 @@
     {
       "rejected": true,
       "test": "t4_bad_convergence_rejected"
+    },
+    {
+      "rejected": true,
+      "test": "t4_l0_sector_weight_sum_rejects_max0"
+    },
+    {
+      "rejected": true,
+      "test": "t4_n3_energy_grid_conv_gate"
     },
     {
       "rejected": true,

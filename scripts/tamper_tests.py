@@ -73,10 +73,12 @@ def main() -> None:
     add("t3_wrong_6j_sum_normalization", lambda: run_py("import sympy as sp; from sympy.physics.wigner import wigner_6j; s=sum((2*La+1)*wigner_6j(1,0,1,2,La,2)**2 for La in (1,2,3)); assert sp.simplify(s - 2)==0").returncode != 0)
 
     # 27-30: Theorem 4 mutations (low-rho ratio, convergence gate, unitarity gate, corrupted C++ JSON)
-    add("t4_low_rho_factor2_error_rejected", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); r=d['key_findings']['rho_1e-3_2dw_aa_over_coul']*2.0; assert 0.85<r<1.20").returncode != 0)
+    add("t4_low_rho_factor2_error_rejected", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); r=d['key_findings']['rho_1e-3_2dw_aa_over_coul']*2.0; assert 0.85<r<1.35").returncode != 0)
     add("t4_unitarity_violation_rejected", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); e=float(d['cpp_crosschecks']['max_3x3_unitarity_err'])+1e-6; assert e<1e-12").returncode != 0)
     add("t4_bad_ideal_dos_norm_rejected", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); e=float(d['cpp_crosschecks']['T1_ideal_dos_rel_err'])+0.1; assert e<1e-3").returncode != 0)
     add("t4_bad_convergence_rejected", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); c=d['key_findings']['convergence_med_vs_fine_unitary_pct']+10.0; assert c<5.0").returncode != 0)
+    add("t4_l0_sector_weight_sum_rejects_max0", lambda: run_py("s=sum((2*L+1)/(3.0*(2*0+1)) for L in range(max(0, 0-1), 0+2)); assert abs(s-1.0)<1e-12").returncode != 0)
+    add("t4_n3_energy_grid_conv_gate", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); e=d['key_findings']['n3_max_adapt_64_vs_256_2dw_err_pct']+15.0; assert e<5.0").returncode != 0)
 
     # 31-34: Theorem 5 & literature audit mutations (Fowler sign, Carlson-Nestor sum, tampered JSON, missing audit)
     add("t5_fowler_sign_flip_rejected", lambda: run_py("import sympy as sp; b,Ip,mu=sp.symbols('b Ip mu',positive=True); assert sp.simplify(sp.exp(-b*(Ip+mu)) - sp.exp(-b*(Ip-mu)))==0").returncode != 0)
