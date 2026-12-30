@@ -1,7 +1,7 @@
 {
   "all_rejected": true,
-  "n_rejected": 36,
-  "n_tests": 36,
+  "n_rejected": 38,
+  "n_tests": 38,
   "tests": [
     {
       "rejected": true,
@@ -130,6 +130,14 @@
     {
       "rejected": true,
       "test": "t4_n3_energy_grid_conv_gate"
+    },
+    {
+      "rejected": true,
+      "test": "t4_partial_wave_convergence_gate"
+    },
+    {
+      "rejected": true,
+      "test": "t4_coul_convergence_gate"
     },
     {
       "rejected": true,

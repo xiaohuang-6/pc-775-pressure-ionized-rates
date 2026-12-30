@@ -79,6 +79,8 @@ def main() -> None:
     add("t4_bad_convergence_rejected", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); c=d['key_findings']['convergence_med_vs_fine_unitary_pct']+10.0; assert c<5.0").returncode != 0)
     add("t4_l0_sector_weight_sum_rejects_max0", lambda: run_py("s=sum((2*L+1)/(3.0*(2*0+1)) for L in range(max(0, 0-1), 0+2)); assert abs(s-1.0)<1e-12").returncode != 0)
     add("t4_n3_energy_grid_conv_gate", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); e=d['key_findings']['n3_max_adapt_64_vs_256_2dw_err_pct']+15.0; assert e<5.0").returncode != 0)
+    add("t4_partial_wave_convergence_gate", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); e=d['key_findings']['pw_max_tail_err_pct']+1.0; assert e<0.1").returncode != 0)
+    add("t4_coul_convergence_gate", lambda: run_py("import json; d=json.load(open('data/results_t4.json')); c=d['key_findings']['convergence_med_vs_fine_coul_pct']+5.0; assert c<2.0").returncode != 0)
 
     # 31-34: Theorem 5 & literature audit mutations (Fowler sign, Carlson-Nestor sum, tampered JSON, missing audit)
     add("t5_fowler_sign_flip_rejected", lambda: run_py("import sympy as sp; b,Ip,mu=sp.symbols('b Ip mu',positive=True); assert sp.simplify(sp.exp(-b*(Ip+mu)) - sp.exp(-b*(Ip-mu)))==0").returncode != 0)

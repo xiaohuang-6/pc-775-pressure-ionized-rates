@@ -202,8 +202,10 @@ def eval_calc_checks() -> dict[str, bool]:
     checks["t4_biii_eq2_and_unitary"] = bool(
         0.85 < float(t4.get("key_findings", {}).get("rho_1e-3_2dw_aa_over_coul", 0.0)) < 1.35
         and 0.85 < float(t4.get("key_findings", {}).get("rho_1e-3_unitary_over_coul", 0.0)) < 1.15
-        and 0.85 < float(t4.get("key_findings", {}).get("low_rho_1e-4_2dw_aa_over_coul", 0.0)) < 1.20
+        and 0.75 < float(t4.get("key_findings", {}).get("low_rho_1e-4_2dw_aa_over_coul", 0.0)) < 1.15
         and float(t4.get("key_findings", {}).get("convergence_med_vs_fine_unitary_pct", 99.0)) < 5.0
+        and float(t4.get("key_findings", {}).get("convergence_med_vs_fine_coul_pct", 99.0)) < 2.0
+        and float(t4.get("key_findings", {}).get("pw_max_tail_err_pct", 99.0)) < 0.1
         and float(t4.get("key_findings", {}).get("n3_max_adapt_64_vs_256_2dw_err_pct", 99.0)) < 0.5
         and abs(float(t4.get("key_findings", {}).get("l0_sector_weight_sum", 0.0)) - 1.0) < 1e-12
     )

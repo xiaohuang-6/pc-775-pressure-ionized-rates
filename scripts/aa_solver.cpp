@@ -355,12 +355,31 @@ double solve_continuum(
     double r_ext = g.Rws * std::exp(h);
     f[static_cast<size_t>(N)] = -2.0 * r_ext * r_ext * E + llhalf2; // V = 0 outside R_WS
 
-    // Starting behavior near r -> 0: u ~ r^{l + 1/2} * (1 - Z*r/(l+1))
-    double Z_eff = -V[0] * g.r[0];
-    u[0] = std::pow(g.r[0], l + 0.5) * (1.0 - Z_eff * g.r[0] / (l + 1.0));
-    u[1] = std::pow(g.r[1], l + 0.5) * (1.0 - Z_eff * g.r[1] / (l + 1.0));
-    double max_u = std::max(std::abs(u[0]), std::abs(u[1]));
-    for (int i = 1; i < N; ++i) {
+    // Starting behavior near r -> 0: use exact Frobenius start for l <= 25,
+    // and overflow/underflow-proof WKB centrifugal start for l > 25.
+    const double r_turn_est = std::sqrt(llhalf2) / std::max(k, 0.1);
+    const double log_r_ref = std::log(std::min(g.Rws, std::max(0.05, r_turn_est)));
+    int i0 = 0;
+    if (l > 25) {
+        for (int i = 0; i <= N - 6; ++i) {
+            if ((l + 0.5) * (std::log(g.r[static_cast<size_t>(i)]) - log_r_ref) >= -55.0 && f[static_cast<size_t>(i)] > 1.0) {
+                i0 = i;
+                break;
+            }
+            i0 = i;
+        }
+        u[static_cast<size_t>(i0)] = 1e-100;
+        double f0 = std::max(f[static_cast<size_t>(i0)], 1.0);
+        double f1 = std::max(f[static_cast<size_t>(i0 + 1)], 1.0);
+        double wkb_ratio = std::pow(f0 / f1, 0.25) * std::exp(0.5 * (std::sqrt(f0) + std::sqrt(f1)) * h);
+        u[static_cast<size_t>(i0 + 1)] = u[static_cast<size_t>(i0)] * wkb_ratio;
+    } else {
+        double Z_eff = -V[0] * g.r[0];
+        u[0] = std::pow(g.r[0], l + 0.5) * (1.0 - Z_eff * g.r[0] / (l + 1.0));
+        u[1] = std::pow(g.r[1], l + 0.5) * (1.0 - Z_eff * g.r[1] / (l + 1.0));
+    }
+    double max_u = std::max(std::abs(u[static_cast<size_t>(i0)]), std::abs(u[static_cast<size_t>(i0 + 1)]));
+    for (int i = i0 + 1; i < N; ++i) {
         double c_prev = 1.0 - h2_12 * f[static_cast<size_t>(i - 1)];
         double c_curr = 2.0 * (1.0 + 5.0 * h2_12 * f[static_cast<size_t>(i)]);
         double c_next = 1.0 - h2_12 * f[static_cast<size_t>(i + 1)];
@@ -369,7 +388,7 @@ double solve_continuum(
         if (std::abs(un) > max_u) max_u = std::abs(un);
         if (max_u > 1e100) {
             double sc = 1e-100;
-            for (int j = 0; j <= i + 1; ++j) u[static_cast<size_t>(j)] *= sc;
+            for (int j = i0; j <= i + 1; ++j) u[static_cast<size_t>(j)] *= sc;
             max_u *= sc;
         }
     }
@@ -381,19 +400,27 @@ double solve_continuum(
     std::vector<double> j1, y1, j2, y2;
     sbessel_jy(l, k * r1, j1, y1);
     sbessel_jy(l, k * r2, j2, y2);
+    double amp = dos_norm ? std::sqrt(2.0 / PI) * k : std::sqrt(2.0 / PI);
+    if (l > 20 && k * r1 < static_cast<double>(l) &&
+        (!std::isfinite(y1[static_cast<size_t>(l)]) || !std::isfinite(y2[static_cast<size_t>(l)]) ||
+         std::abs(y1[static_cast<size_t>(l)]) > 1e150 || std::abs(j1[static_cast<size_t>(l)]) < 1e-150)) {
+        // Deeply evanescent partial wave (short-range delta_l = 0 to machine precision)
+        P_scat.assign(static_cast<size_t>(N), 0.0);
+        return 0.0;
+    }
     double num = P1 * r2 * j2[static_cast<size_t>(l)] - P2 * r1 * j1[static_cast<size_t>(l)];
     double den = P1 * r2 * y2[static_cast<size_t>(l)] - P2 * r1 * y1[static_cast<size_t>(l)];
     double delta = std::atan2(num, den);
     double cd_v = std::cos(delta);
     double sd_v = std::sin(delta);
-    // Asymptotic free solution: P_target(r) = amp * k * r * (cos(delta)*j_l(kr) - sin(delta)*y_l(kr))
-    // where amp = sqrt(2/pi)/k for scat_norm (so P ~ sqrt(2/pi)/k * sin(kr - l*pi/2 + delta)),
-    // or amp = sqrt(2/pi) for dos_norm (so P ~ sqrt(2/pi) * sin(kr - l*pi/2 + delta)).
     double target1 = r1 * (cd_v * j1[static_cast<size_t>(l)] - sd_v * y1[static_cast<size_t>(l)]);
     double target2 = r2 * (cd_v * j2[static_cast<size_t>(l)] - sd_v * y2[static_cast<size_t>(l)]);
     double ratio = (std::abs(target1) >= std::abs(target2)) ? (target1 / P1) : (target2 / P2);
-    double amp = dos_norm ? std::sqrt(2.0 / PI) * k : std::sqrt(2.0 / PI);
     double scale = amp * ratio;
+    if (!std::isfinite(scale)) {
+        P_scat.assign(static_cast<size_t>(N), 0.0);
+        return 0.0;
+    }
 
     P_scat.resize(static_cast<size_t>(N));
     for (int i = 0; i < N; ++i) {
@@ -1254,10 +1281,28 @@ void solve_coulomb_on_grid(
         double ri = g.r[static_cast<size_t>(i)];
         f[static_cast<size_t>(i)] = 2.0 * ri * ri * (-Z_c / ri - E) + llhalf2;
     }
-    u[0] = std::pow(g.r[0], l + 0.5) * (1.0 - Z_c * g.r[0] / (l + 1.0));
-    u[1] = std::pow(g.r[1], l + 0.5) * (1.0 - Z_c * g.r[1] / (l + 1.0));
-    double max_u = std::max(std::abs(u[0]), std::abs(u[1]));
-    for (int i = 1; i < n_log - 1; ++i) {
+    int i0 = 0;
+    if (l > 25) {
+        double log_r_ref = std::log(std::max(g.r[static_cast<size_t>(i_sw)], std::min(r_asym, r_turn)));
+        int i_cap = std::max(0, i_sw - 2);
+        for (int i = 0; i <= i_cap; ++i) {
+            if ((l + 0.5) * (std::log(g.r[static_cast<size_t>(i)]) - log_r_ref) >= -55.0 && f[static_cast<size_t>(i)] > 1.0) {
+                i0 = i;
+                break;
+            }
+            i0 = i;
+        }
+        u[static_cast<size_t>(i0)] = 1e-100;
+        double f0 = std::max(f[static_cast<size_t>(i0)], 1.0);
+        double f1 = std::max(f[static_cast<size_t>(i0 + 1)], 1.0);
+        double wkb_ratio = std::pow(f0 / f1, 0.25) * std::exp(0.5 * (std::sqrt(f0) + std::sqrt(f1)) * h);
+        u[static_cast<size_t>(i0 + 1)] = u[static_cast<size_t>(i0)] * wkb_ratio;
+    } else {
+        u[0] = std::pow(g.r[0], l + 0.5) * (1.0 - Z_c * g.r[0] / (l + 1.0));
+        u[1] = std::pow(g.r[1], l + 0.5) * (1.0 - Z_c * g.r[1] / (l + 1.0));
+    }
+    double max_u = std::max(std::abs(u[static_cast<size_t>(i0)]), std::abs(u[static_cast<size_t>(i0 + 1)]));
+    for (int i = i0 + 1; i < n_log - 1; ++i) {
         double cp = 1.0 - h2_12 * f[static_cast<size_t>(i - 1)];
         double cc = 2.0 * (1.0 + 5.0 * h2_12 * f[static_cast<size_t>(i)]);
         double cn = 1.0 - h2_12 * f[static_cast<size_t>(i + 1)];
@@ -1265,7 +1310,7 @@ void solve_coulomb_on_grid(
         u[static_cast<size_t>(i + 1)] = un;
         if (std::abs(un) > max_u) max_u = std::abs(un);
         if (max_u > 1e100) {
-            for (int j = 0; j <= i + 1; ++j) u[static_cast<size_t>(j)] *= 1e-100;
+            for (int j = i0; j <= i + 1; ++j) u[static_cast<size_t>(j)] *= 1e-100;
             max_u *= 1e-100;
         }
     }
@@ -1383,7 +1428,9 @@ WidthResult compute_biii_widths_on_aa(
     bool refine_res = true,
     double dd_tol = 0.05,
     int max_extra = 220,
-    bool legacy_single_pass = false
+    bool legacy_single_pass = false,
+    const std::vector<int>* snap_ls = nullptr,
+    std::vector<WidthResult>* snap_out = nullptr
 ) {
     WidthResult out;
     out.rho = rho_gcc;
@@ -1479,12 +1526,21 @@ WidthResult compute_biii_widths_on_aa(
 
     double w_2dw_aa = 0.0, w_2dw_coul = 0.0, w_2dw_de = 0.0, w_2dw_dtot = 0.0, w_2dw_bethe = 0.0;
     double w_u_no_int = 0.0, w_u_full = 0.0, w_u_exch = 0.0, w_u_rpa = 0.0;
+    const size_t n_snap = (snap_ls && snap_out) ? snap_ls->size() : 0;
+    std::vector<double> s_aa(n_snap, 0.0), s_co(n_snap, 0.0), s_de(n_snap, 0.0), s_dt(n_snap, 0.0), s_be(n_snap, 0.0);
+    std::vector<double> s_un(n_snap, 0.0), s_uf(n_snap, 0.0), s_ex(n_snap, 0.0), s_rp(n_snap, 0.0);
+    std::vector<double> s_uerr(n_snap, 0.0);
+    const size_t lw_sz = static_cast<size_t>(lmax_w + 1);
+    std::vector<double> b_aa(lw_sz), b_co(lw_sz), b_de(lw_sz), b_dt(lw_sz), b_be(lw_sz);
+    std::vector<double> b_un(lw_sz), b_uf(lw_sz), b_ex(lw_sz), b_rp(lw_sz);
 
-    std::vector<std::vector<double>> P_aa_k(static_cast<size_t>(lmax_w + 1));
-    std::vector<std::vector<double>> P_aa_q(static_cast<size_t>(lmax_w + 1));
-    std::vector<std::vector<double>> P_aa_u(static_cast<size_t>(lmax_w + 1)); // energy E_k + dE for 2p-side elastic!
+    const int l_alloc = lmax_w + 3;
+    std::vector<std::vector<double>> P_aa_k(static_cast<size_t>(l_alloc));
+    std::vector<std::vector<double>> P_aa_q(static_cast<size_t>(l_alloc));
+    std::vector<std::vector<double>> P_aa_u(static_cast<size_t>(l_alloc)); // energy E_k + dE for 2p-side elastic!
     std::vector<std::vector<double>> P_co_k(static_cast<size_t>(lmax_w + 1));
     std::vector<std::vector<double>> P_co_q(static_cast<size_t>(lmax_w + 1));
+    std::vector<std::vector<double>> P_co_u(static_cast<size_t>(lmax_w + 1));
 
     // Exchange helper (only computed for low l <= 6 where exchange matters!)
     auto exchange_R = [&](int lam, const std::vector<double>& P1, const std::vector<double>& P2, const std::vector<double>& Pa, const std::vector<double>& Pb) {
@@ -1505,12 +1561,15 @@ WidthResult compute_biii_widths_on_aa(
         bool open_up = (Eq_up > 1e-6);
         double q_up = open_up ? std::sqrt(2.0 * Eq_up) : 0.0;
 
-        for (int l = 0; l <= lmax_w; ++l) {
+        for (int l = 0; l <= lmax_w + 2; ++l) {
             solve_continuum(aa.grid, aa.V, l, Ek, P_aa_k[static_cast<size_t>(l)], false);
             solve_continuum(aa.grid, aa.V, l, Eq_down, P_aa_u[static_cast<size_t>(l)], false);
             if (open_up) solve_continuum(aa.grid, aa.V, l, Eq_up, P_aa_q[static_cast<size_t>(l)], false);
-            solve_coulomb_on_grid(aa.grid, 3.0, l, Ek, P_co_k[static_cast<size_t>(l)]);
-            if (open_up) solve_coulomb_on_grid(aa.grid, 3.0, l, Eq_up, P_co_q[static_cast<size_t>(l)]);
+            if (l <= lmax_w) {
+                solve_coulomb_on_grid(aa.grid, 3.0, l, Ek, P_co_k[static_cast<size_t>(l)]);
+                solve_coulomb_on_grid(aa.grid, 3.0, l, Eq_down, P_co_u[static_cast<size_t>(l)]);
+                if (open_up) solve_coulomb_on_grid(aa.grid, 3.0, l, Eq_up, P_co_q[static_cast<size_t>(l)]);
+            }
         }
 
         // Dynamic electron-RPA effective screening ratio averaged over Bethe-Born dq/q transfer range
@@ -1534,6 +1593,17 @@ WidthResult compute_biii_widths_on_aa(
         // 1) Consistent 2nd-order DW / Born-order Eq. (2) (AA, Coulomb, static De, static Dtot, Bethe)
         // Combine monopole elastic difference |V_2p^0 - V_2s^0|^2 + 2p quadrupole + 2s->2p + 2p->2s!
         double k2_sig_aa = 0.0, k2_sig_co = 0.0, k2_sig_de = 0.0, k2_sig_dt = 0.0, k2_sig_be = 0.0;
+        if (n_snap > 0) {
+            std::fill(b_aa.begin(), b_aa.end(), 0.0);
+            std::fill(b_co.begin(), b_co.end(), 0.0);
+            std::fill(b_de.begin(), b_de.end(), 0.0);
+            std::fill(b_dt.begin(), b_dt.end(), 0.0);
+            std::fill(b_be.begin(), b_be.end(), 0.0);
+            std::fill(b_un.begin(), b_un.end(), 0.0);
+            std::fill(b_uf.begin(), b_uf.end(), 0.0);
+            std::fill(b_ex.begin(), b_ex.end(), 0.0);
+            std::fill(b_rp.begin(), b_rp.end(), 0.0);
+        }
         for (int l = 0; l <= lmax_w; ++l) {
             double r0_aa = radial_integral(aa.grid, P_aa_k[static_cast<size_t>(l)], V0_diff, P_aa_k[static_cast<size_t>(l)]);
             double r0_co = radial_integral(aa.grid, P_co_k[static_cast<size_t>(l)], V0_diff, P_co_k[static_cast<size_t>(l)]);
@@ -1545,6 +1615,14 @@ WidthResult compute_biii_widths_on_aa(
             k2_sig_de += fac0 * r0_de * r0_de;
             k2_sig_dt += fac0 * r0_dt * r0_dt;
             k2_sig_be += fac0 * r0_aa * r0_aa;
+            if (n_snap > 0) {
+                size_t li = static_cast<size_t>(l);
+                b_aa[li] += fac0 * r0_aa * r0_aa;
+                b_co[li] += fac0 * r0_co * r0_co;
+                b_de[li] += fac0 * r0_de * r0_de;
+                b_dt[li] += fac0 * r0_dt * r0_dt;
+                b_be[li] += fac0 * r0_aa * r0_aa;
+            }
 
             // 2p quadrupole (averaged over 2l_a+1=3, so 4*pi^3*(2/25))
             for (int dl : {-2, 0, 2}) {
@@ -1562,6 +1640,14 @@ WidthResult compute_biii_widths_on_aa(
                 k2_sig_de += fac2 * r2_de * r2_de;
                 k2_sig_dt += fac2 * r2_dt * r2_dt;
                 k2_sig_be += fac2 * r2_aa * r2_aa;
+                if (n_snap > 0) {
+                    size_t le = static_cast<size_t>(std::max(l, lp));
+                    b_aa[le] += fac2 * r2_aa * r2_aa;
+                    b_co[le] += fac2 * r2_co * r2_co;
+                    b_de[le] += fac2 * r2_de * r2_de;
+                    b_dt[le] += fac2 * r2_dt * r2_dt;
+                    b_be[le] += fac2 * r2_aa * r2_aa;
+                }
             }
             // Inelastic 2s -> 2p (open if Ek > dE)
             if (open_up) {
@@ -1580,24 +1666,24 @@ WidthResult compute_biii_widths_on_aa(
                     k2_sig_de += fac1 * r1_de * r1_de;
                     k2_sig_dt += fac1 * r1_dt * r1_dt;
                     k2_sig_be += fac1 * r1_be * r1_be;
+                    if (n_snap > 0) {
+                        size_t le = static_cast<size_t>(std::max(l, lp));
+                        b_aa[le] += fac1 * r1_aa * r1_aa;
+                        b_co[le] += fac1 * r1_co * r1_co;
+                        b_de[le] += fac1 * r1_de * r1_de;
+                        b_dt[le] += fac1 * r1_dt * r1_dt;
+                        b_be[le] += fac1 * r1_be * r1_be;
+                    }
                 }
             }
-            // Inelastic 2p -> 2s (ALWAYS open at Ek > 0! Note detailed balance factor 1/3 already in 2l_a+1=3!)
-            // Wait: sigma_{2p->2s}(k) = (4 pi^3 q_dn / (9 k)) sum (l+1) [R^2 + R^2] — check factor 1/3!
-            // In w: (1/3) sum_m sigma_{2p->2s} has (4 pi^3 q_dn / (9 k))! Wait: check 2s->2p vs 2p->2s DB:
-            //   3 * k^2 * sigma_{2p->2s}(k) = q_dn^2 * sigma_{2s->2p}(q_dn)  ->  sigma_{2p->2s}(k) = (1/3) * (4 pi^3 q_dn / (3 k)) * ... = 4 pi^3 q_dn / (9 k) * ...!
-            // EXACT! (Factor 1/3 because 2p has degeneracy 3 vs 2s degeneracy 1!)
             for (int dl : {-1, 1}) {
                 int lp = l + dl;
                 if (lp < 0 || lp > lmax_w) continue;
                 double c1 = reduced_C_sq(l, 1, lp);
                 double r1_aa = radial_integral(aa.grid, P_aa_k[static_cast<size_t>(l)], V1_sp, P_aa_u[static_cast<size_t>(lp)]);
-                // For Coulomb 2p->2s, evaluate q_dn Coulomb wave
-                std::vector<double> Pco_dn;
-                solve_coulomb_on_grid(aa.grid, 3.0, lp, Eq_down, Pco_dn);
-                double r1_co = radial_integral(aa.grid, P_co_k[static_cast<size_t>(l)], V1_sp, Pco_dn);
-                double r1_de = radial_integral(aa.grid, P_co_k[static_cast<size_t>(l)], V1_sp_De, Pco_dn);
-                double r1_dt = radial_integral(aa.grid, P_co_k[static_cast<size_t>(l)], V1_sp_Dt, Pco_dn);
+                double r1_co = radial_integral(aa.grid, P_co_k[static_cast<size_t>(l)], V1_sp, P_co_u[static_cast<size_t>(lp)]);
+                double r1_de = radial_integral(aa.grid, P_co_k[static_cast<size_t>(l)], V1_sp_De, P_co_u[static_cast<size_t>(lp)]);
+                double r1_dt = radial_integral(aa.grid, P_co_k[static_cast<size_t>(l)], V1_sp_Dt, P_co_u[static_cast<size_t>(lp)]);
                 double r1_be = radial_integral(aa.grid, P_aa_k[static_cast<size_t>(l)], V1_bethe, P_aa_u[static_cast<size_t>(lp)]);
                 double fac1_dn = (4.0 * PI * PI * PI / 9.0) * k * q_dn * c1;
                 k2_sig_aa += fac1_dn * r1_aa * r1_aa;
@@ -1605,6 +1691,14 @@ WidthResult compute_biii_widths_on_aa(
                 k2_sig_de += fac1_dn * r1_de * r1_de;
                 k2_sig_dt += fac1_dn * r1_dt * r1_dt;
                 k2_sig_be += fac1_dn * r1_be * r1_be;
+                if (n_snap > 0) {
+                    size_t le = static_cast<size_t>(std::max(l, lp));
+                    b_aa[le] += fac1_dn * r1_aa * r1_aa;
+                    b_co[le] += fac1_dn * r1_co * r1_co;
+                    b_de[le] += fac1_dn * r1_de * r1_de;
+                    b_dt[le] += fac1_dn * r1_dt * r1_dt;
+                    b_be[le] += fac1_dn * r1_be * r1_be;
+                }
             }
         }
         w_2dw_aa += pref_sig * boltz * k2_sig_aa * dEw;
@@ -1625,16 +1719,16 @@ WidthResult compute_biii_widths_on_aa(
             bool op_p = (E_2p_ch > 1e-6);
             double ks = op_s ? std::sqrt(2.0 * E_2s_ch) : 0.0;
             double kp = op_p ? std::sqrt(2.0 * E_2p_ch) : 0.0;
-            // Get wavefunctions (bounds-checked: channels can reach l = lmax_w + 2!)
-            auto get_P = [&](int l, double E) -> std::vector<double> {
-                if (l >= 0 && l <= lmax_w) {
-                    if (std::abs(E - Ek) < 1e-12 && !P_aa_k[static_cast<size_t>(l)].empty()) return P_aa_k[static_cast<size_t>(l)];
-                    if (open_up && std::abs(E - Eq_up) < 1e-12 && !P_aa_q[static_cast<size_t>(l)].empty()) return P_aa_q[static_cast<size_t>(l)];
-                    if (std::abs(E - Eq_down) < 1e-12 && !P_aa_u[static_cast<size_t>(l)].empty()) return P_aa_u[static_cast<size_t>(l)];
+            // All channels up to l = lmax_w + 2 are precomputed; return const ref (zero copy!)
+            std::vector<double> Pt_fallback;
+            auto get_P = [&](int l, double E) -> const std::vector<double>& {
+                if (l >= 0 && l <= lmax_w + 2) {
+                    if (std::abs(E - Ek) < 1e-12) return P_aa_k[static_cast<size_t>(l)];
+                    if (open_up && std::abs(E - Eq_up) < 1e-12) return P_aa_q[static_cast<size_t>(l)];
+                    if (std::abs(E - Eq_down) < 1e-12) return P_aa_u[static_cast<size_t>(l)];
                 }
-                std::vector<double> Pt;
-                solve_continuum(aa.grid, aa.V, l, E, Pt, false);
-                return Pt;
+                solve_continuum(aa.grid, aa.V, l, E, Pt_fallback, false);
+                return Pt_fallback;
             };
             // Channels present: index list
             std::vector<int> ch_l;
@@ -1652,8 +1746,8 @@ WidthResult compute_biii_widths_on_aa(
                     if (sa == 0 && sb == 0) {
                         val = 0.0; // reference potential V_2s^(0)
                     } else if (sa == 1 && sb == 1) {
-                        auto Pa = get_P(la, E_2p_ch);
-                        auto Pb = get_P(lb, E_2p_ch);
+                        const auto& Pa = get_P(la, E_2p_ch);
+                        const auto& Pb = get_P(lb, E_2p_ch);
                         if (la == lb) {
                             double r0 = radial_integral(aa.grid, Pa, V0_diff, Pb);
                             // Exact Racah 6j quadrupole angular coefficient for (1, L+-1)L:
@@ -1691,8 +1785,8 @@ WidthResult compute_biii_widths_on_aa(
                     } else {
                         // Dipole 2s <-> 2p coupling: f_1(L, L+1) = -sqrt((L+1)/(3*(2L+1))), f_1(L, L-1) = +sqrt(L/(3*(2L+1)))
                         int l_p = (sa == 1) ? la : lb;
-                        auto Ps = get_P(L, E_2s_ch);
-                        auto Pp = get_P(l_p, E_2p_ch);
+                        const auto& Ps = get_P(L, E_2s_ch);
+                        const auto& Pp = get_P(l_p, E_2p_ch);
                         double r1_dir = radial_integral(aa.grid, Ps, V1_sp, Pp);
                         double r1_ex = 0.0;
                         if (spin_S >= 0 && L <= 6 && l_p <= 6) {
@@ -1773,19 +1867,23 @@ WidthResult compute_biii_widths_on_aa(
             // Incoherent sum-of-squares (drops -Re(dS_a dS_b*) cross interference!)
             sum_u_noint += (2.0 * l + 1.0) * (el_b_half + el_a_half_avg + inel_b_half + inel_a_half_avg);
 
-            // With spin-resolved exchange (S=0 weight 1/4, S=1 weight 3/4)
-            double re_ex_l = 0.0;
-            for (int Ssp : {0, 1}) {
-                double wtS = (Ssp == 0) ? 0.25 : 0.75;
-                cd Sb_s = get_diag_S(build_S_sector(l, Ek, Eq_up, Ssp, 1.0, 1.0), 0, l);
-                double wt_sum_s = 0.0;
-                for (int L = std::abs(l - 1); L <= l + 1; ++L) {
-                    double wtL = static_cast<double>(2 * L + 1) / (3.0 * (2.0 * l + 1.0));
-                    wt_sum_s += wtL;
-                    cd Sa_s = (L == l) ? get_S2p_diag_quad(l, Ek, 1.0) : get_diag_S(build_S_sector(L, Eq_down, Ek, Ssp, 1.0, 1.0), 1, l);
-                    re_ex_l += wtS * wtL * std::real(cd(1.0, 0.0) - Sa_s * std::conj(Sb_s));
+            // With spin-resolved exchange (S=0 weight 1/4, S=1 weight 3/4);
+            // exchange_R is nonzero only for L <= 6 && l_p <= 6, so for l >= 8 re_ex_l == re_full_l identically.
+            double re_ex_l = re_full_l;
+            if (l < 8) {
+                re_ex_l = 0.0;
+                for (int Ssp : {0, 1}) {
+                    double wtS = (Ssp == 0) ? 0.25 : 0.75;
+                    cd Sb_s = get_diag_S(build_S_sector(l, Ek, Eq_up, Ssp, 1.0, 1.0), 0, l);
+                    double wt_sum_s = 0.0;
+                    for (int L = std::abs(l - 1); L <= l + 1; ++L) {
+                        double wtL = static_cast<double>(2 * L + 1) / (3.0 * (2.0 * l + 1.0));
+                        wt_sum_s += wtL;
+                        cd Sa_s = (L == l) ? get_S2p_diag_quad(l, Ek, 1.0) : get_diag_S(build_S_sector(L, Eq_down, Ek, Ssp, 1.0, 1.0), 1, l);
+                        re_ex_l += wtS * wtL * std::real(cd(1.0, 0.0) - Sa_s * std::conj(Sb_s));
+                    }
+                    if (std::abs(wt_sum_s - 1.0) > 1e-13) throw std::runtime_error("Sector weight sum != 1 in exchange loop");
                 }
-                if (std::abs(wt_sum_s - 1.0) > 1e-13) throw std::runtime_error("Sector weight sum != 1 in exchange loop");
             }
             sum_u_exch += (2.0 * l + 1.0) * re_ex_l;
 
@@ -1801,11 +1899,41 @@ WidthResult compute_biii_widths_on_aa(
             }
             if (std::abs(wt_sum_r - 1.0) > 1e-13) throw std::runtime_error("Sector weight sum != 1 in RPA loop");
             sum_u_rpa += (2.0 * l + 1.0) * re_rpa_l;
+            if (n_snap > 0) {
+                size_t li = static_cast<size_t>(l);
+                b_un[li] = (2.0 * l + 1.0) * (el_b_half + el_a_half_avg + inel_b_half + inel_a_half_avg);
+                b_uf[li] = (2.0 * l + 1.0) * re_full_l;
+                b_ex[li] = (2.0 * l + 1.0) * re_ex_l;
+                b_rp[li] = (2.0 * l + 1.0) * re_rpa_l;
+            }
         }
         w_u_no_int += pref_smat * boltz * sum_u_noint * dEw;
         w_u_full += pref_smat * boltz * sum_u_full * dEw;
         w_u_exch += pref_smat * boltz * sum_u_exch * dEw;
         w_u_rpa += pref_smat * boltz * sum_u_rpa * dEw;
+        if (n_snap > 0) {
+            double c_aa = 0.0, c_co = 0.0, c_de = 0.0, c_dt = 0.0, c_be = 0.0;
+            double c_un = 0.0, c_uf = 0.0, c_ex = 0.0, c_rp = 0.0;
+            size_t is = 0;
+            for (int l = 0; l <= lmax_w && is < n_snap; ++l) {
+                size_t li = static_cast<size_t>(l);
+                c_aa += b_aa[li]; c_co += b_co[li]; c_de += b_de[li]; c_dt += b_dt[li]; c_be += b_be[li];
+                c_un += b_un[li]; c_uf += b_uf[li]; c_ex += b_ex[li]; c_rp += b_rp[li];
+                while (is < n_snap && (*snap_ls)[is] == l) {
+                    s_aa[is] += pref_sig * boltz * c_aa * dEw;
+                    s_co[is] += pref_sig * boltz * c_co * dEw;
+                    s_de[is] += pref_sig * boltz * c_de * dEw;
+                    s_dt[is] += pref_sig * boltz * c_dt * dEw;
+                    s_be[is] += pref_sig * boltz * c_be * dEw;
+                    s_un[is] += pref_smat * boltz * c_un * dEw;
+                    s_uf[is] += pref_smat * boltz * c_uf * dEw;
+                    s_ex[is] += pref_smat * boltz * c_ex * dEw;
+                    s_rp[is] += pref_smat * boltz * c_rp * dEw;
+                    if (out.max_unitarity_err > s_uerr[is]) s_uerr[is] = out.max_unitarity_err;
+                    ++is;
+                }
+            }
+        }
     }
 
     out.w_2dw_aa_eV = w_2dw_aa * HA_TO_EV;
@@ -1817,6 +1945,23 @@ WidthResult compute_biii_widths_on_aa(
     out.w_u_full_eV = w_u_full * HA_TO_EV;
     out.w_u_full_exch_eV = w_u_exch * HA_TO_EV;
     out.w_u_full_rpa_eV = w_u_rpa * HA_TO_EV;
+    if (n_snap > 0) {
+        snap_out->resize(n_snap);
+        for (size_t is = 0; is < n_snap; ++is) {
+            WidthResult sw = out;
+            sw.w_2dw_aa_eV = s_aa[is] * HA_TO_EV;
+            sw.w_2dw_coul_eV = s_co[is] * HA_TO_EV;
+            sw.w_2dw_de_eV = s_de[is] * HA_TO_EV;
+            sw.w_2dw_dtot_eV = s_dt[is] * HA_TO_EV;
+            sw.w_2dw_bethe_aa_eV = s_be[is] * HA_TO_EV;
+            sw.w_u_no_interf_eV = s_un[is] * HA_TO_EV;
+            sw.w_u_full_eV = s_uf[is] * HA_TO_EV;
+            sw.w_u_full_exch_eV = s_ex[is] * HA_TO_EV;
+            sw.w_u_full_rpa_eV = s_rp[is] * HA_TO_EV;
+            sw.max_unitarity_err = s_uerr[is];
+            (*snap_out)[is] = sw;
+        }
+    }
     return out;
 }
 
@@ -2070,6 +2215,39 @@ void run_theorem_crosschecks(std::ostream& os) {
 int main(int argc, char** argv) {
     try {
         std::string out_path = (argc >= 2) ? argv[1] : "data/cpp_results.json";
+        if (argc >= 2 && std::string(argv[1]) == "--probe-lmax") {
+            const std::vector<double> prhos = {1e-4, 1e-3, 0.016, 0.052, 0.060, 0.075, 0.10, 0.40};
+            std::cout << std::scientific << std::setprecision(6);
+            for (double r : prhos) {
+                AAResult aa = solve_aa_scf(5.0, r, M_B_U, 10.0, 520, 10, true, false);
+                std::vector<int> ls = (r <= 0.002) ? std::vector<int>{8, 16, 24, 32, 48, 64, 80, 96}
+                                                   : std::vector<int>{8, 16, 24, 32, 48, 64};
+                for (int lw : ls) {
+                    WidthResult w = compute_biii_widths_on_aa(r, aa, 10.0, lw, 64, true, 0.05, 220, false);
+                    double intf = 100.0 * (w.w_u_full_eV - w.w_u_no_interf_eV) / w.w_u_no_interf_eV;
+                    double exch = 100.0 * (w.w_u_full_exch_eV - w.w_u_full_eV) / w.w_u_full_eV;
+                    std::cout << "PROBE rho=" << r << " R_WS=" << aa.R_WS << " lmax=" << lw
+                              << " wc=" << w.w_2dw_coul_eV << " waa=" << w.w_2dw_aa_eV
+                              << " waa/wc=" << (w.w_2dw_aa_eV / w.w_2dw_coul_eV)
+                              << " wu/wc=" << (w.w_u_full_eV / w.w_2dw_coul_eV)
+                              << " wrpa/wc=" << (w.w_u_full_rpa_eV / w.w_2dw_coul_eV)
+                              << " intf=" << intf << "% exch=" << exch << "%"
+                              << " uerr=" << w.max_unitarity_err << "\n" << std::flush;
+                }
+            }
+            for (int lw : {8, 16, 24}) {
+                double e_th = 0.0;
+                auto xs = compute_biii_crossover_xs(0.016, 10.0, 480, lw, e_th);
+                double p_dw = 0.0, p_ex = 0.0, p_rec = 0.0;
+                for (const auto& p : xs) {
+                    p_dw = std::max(p_dw, p.sig_2dw_aa);
+                    p_ex = std::max(p_ex, p.sig_u_ex);
+                    p_rec = std::max(p_rec, p.sig_u_recap);
+                }
+                std::cout << "XS_PROBE lmax=" << lw << " peak_2dw=" << p_dw << " peak_u_ex=" << p_ex << " peak_u_rec=" << p_rec << "\n" << std::flush;
+            }
+            return 0;
+        }
         bool quick = (argc >= 3 && std::string(argv[2]) == "--quick");
 
         std::ofstream os(out_path);
@@ -2091,18 +2269,26 @@ int main(int argc, char** argv) {
         const auto& rhos = quick ? rhos_quick : rhos_full;
 
         const int N_r = quick ? 360 : 520;
-        const int lmax_w = quick ? 6 : 8;
         const int base_e = quick ? 36 : 64;
+        const double T_b3 = 10.0 / HA_TO_EV;
+        auto converged_lmax_for_rws = [&](double R_WS) -> int {
+            int raw = static_cast<int>(std::ceil(std::sqrt(16.0 * T_b3) * R_WS)) + 16;
+            int mult4 = ((raw + 3) / 4) * 4;
+            if (quick) return std::min(48, std::max(24, mult4));
+            return std::min(80, std::max(32, mult4));
+        };
 
         os << "  \"b_iii_scan\": [\n";
         bool first_row = true;
         for (size_t i = 0; i < rhos.size(); ++i) {
             std::cerr << "[aa_solver] B III rho=" << rhos[i] << " (" << (i + 1) << "/" << rhos.size() << ")\n" << std::flush;
             WidthResult w;
+            int lw_rho = 32;
             try {
                 AAResult aa = solve_aa_scf(5.0, rhos[i], M_B_U, 10.0, N_r, 10, true, false);
-                w = compute_biii_widths_on_aa(rhos[i], aa, 10.0, lmax_w, base_e, true, 0.05, 220, false);
-                WidthResult wc = compute_biii_widths_on_aa(rhos[i], aa, 10.0, lmax_w, 28, false, 0.05, 0, true);
+                lw_rho = converged_lmax_for_rws(aa.R_WS);
+                w = compute_biii_widths_on_aa(rhos[i], aa, 10.0, lw_rho, base_e, true, 0.05, 220, false);
+                WidthResult wc = compute_biii_widths_on_aa(rhos[i], aa, 10.0, lw_rho, 28, false, 0.05, 0, true);
                 w.w_2dw_aa_coarse_eV = wc.w_2dw_aa_eV;
             } catch (const std::exception& ex) {
                 std::cerr << "[aa_solver] SKIP rho=" << rhos[i] << ": " << ex.what() << "\n" << std::flush;
@@ -2113,6 +2299,7 @@ int main(int argc, char** argv) {
             os << "    {\n"
                << "      \"rho_gcc\": " << w.rho << ",\n"
                << "      \"R_WS_a0\": " << w.R_WS << ",\n"
+               << "      \"lmax_w\": " << lw_rho << ",\n"
                << "      \"mu_eV\": " << w.mu_eV << ",\n"
                << "      \"E_2s_eV\": " << w.E_2s_eV << ",\n"
                << "      \"E_2p_eV\": " << w.E_2p_eV << ",\n"
@@ -2153,24 +2340,55 @@ int main(int argc, char** argv) {
         }
         os << "  ],\n";
 
-        // Numerical convergence check at rho = 1.6e-2 g/cc (n=4 resonance regime!)
-        WidthResult conv1 = compute_biii_widths(1.6e-2, 10.0, 320, 6, 40, true, false, 0.08, 160, false);
-        WidthResult conv2 = compute_biii_widths(1.6e-2, 10.0, 480, 8, 64, true, false, 0.05, 220, false);
-        WidthResult conv3 = compute_biii_widths(1.6e-2, 10.0, 640, 10, 96, true, false, 0.03, 300, false);
+        // Numerical convergence check at rho = 1.6e-2 g/cc (partial-wave converged lmax = 24, 32, 48!)
+        WidthResult conv1 = compute_biii_widths(1.6e-2, 10.0, 320, 24, 40, true, false, 0.08, 160, false);
+        WidthResult conv2 = compute_biii_widths(1.6e-2, 10.0, 480, 32, 64, true, false, 0.05, 220, false);
+        WidthResult conv3 = compute_biii_widths(1.6e-2, 10.0, 640, 48, 96, true, false, 0.03, 300, false);
         os << "  \"convergence_rho_0p016\": [\n"
-           << "    {\"level\": \"coarse\", \"N_r\": 320, \"lmax\": 6, \"w_2dw_aa_eV\": " << conv1.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv1.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv1.w_u_full_eV << "},\n"
-           << "    {\"level\": \"medium\", \"N_r\": 480, \"lmax\": 8, \"w_2dw_aa_eV\": " << conv2.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv2.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv2.w_u_full_eV << "},\n"
-           << "    {\"level\": \"fine\",   \"N_r\": 640, \"lmax\": 10, \"w_2dw_aa_eV\": " << conv3.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv3.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv3.w_u_full_eV << "}\n"
+           << "    {\"level\": \"coarse\", \"N_r\": 320, \"lmax\": 24, \"w_2dw_aa_eV\": " << conv1.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv1.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv1.w_u_full_eV << "},\n"
+           << "    {\"level\": \"medium\", \"N_r\": 480, \"lmax\": 32, \"w_2dw_aa_eV\": " << conv2.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv2.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv2.w_u_full_eV << "},\n"
+           << "    {\"level\": \"fine\",   \"N_r\": 640, \"lmax\": 48, \"w_2dw_aa_eV\": " << conv3.w_2dw_aa_eV << ", \"w_2dw_coul_eV\": " << conv3.w_2dw_coul_eV << ", \"w_u_full_eV\": " << conv3.w_u_full_eV << "}\n"
            << "  ],\n";
 
+        // Single-sweep partial-wave convergence study across representative densities (1e-4, 1e-3, 0.016, 0.060, 0.40 g/cc)
+        std::cerr << "[aa_solver] partial-wave convergence study\n" << std::flush;
+        const std::vector<double> pw_rhos = {1e-4, 1e-3, 0.016, 0.060, 0.40};
+        os << "  \"partial_wave_convergence\": [\n";
+        for (size_t ir = 0; ir < pw_rhos.size(); ++ir) {
+            double rp = pw_rhos[ir];
+            AAResult aap = solve_aa_scf(5.0, rp, M_B_U, 10.0, N_r, 10, true, false);
+            std::vector<int> chk = (rp <= 0.002)
+                                       ? std::vector<int>{8, 12, 16, 24, 32, 48, 64, 80, 96}
+                                       : std::vector<int>{8, 12, 16, 24, 32, 48, 64};
+            std::vector<WidthResult> snaps;
+            compute_biii_widths_on_aa(rp, aap, 10.0, chk.back(), base_e, true, 0.05, 220, false, &chk, &snaps);
+            os << "    {\"rho_gcc\": " << rp << ", \"R_WS_a0\": " << aap.R_WS << ", \"levels\": [\n";
+            for (size_t ic = 0; ic < chk.size(); ++ic) {
+                const auto& sw = snaps[ic];
+                double intf = 100.0 * (sw.w_u_full_eV - sw.w_u_no_interf_eV) / sw.w_u_no_interf_eV;
+                double exch = 100.0 * (sw.w_u_full_exch_eV - sw.w_u_full_eV) / sw.w_u_full_eV;
+                os << "      {\"lmax\": " << chk[ic]
+                   << ", \"w_2dw_coul_eV\": " << sw.w_2dw_coul_eV
+                   << ", \"w_2dw_aa_eV\": " << sw.w_2dw_aa_eV
+                   << ", \"w_u_full_eV\": " << sw.w_u_full_eV
+                   << ", \"w_u_rpa_eV\": " << sw.w_u_full_rpa_eV
+                   << ", \"interf_shift_pct\": " << intf
+                   << ", \"exch_shift_pct\": " << exch << "}"
+                   << (ic + 1 < chk.size() ? "," : "") << "\n";
+            }
+            os << "    ]}" << (ir + 1 < pw_rhos.size() ? "," : "") << "\n";
+        }
+        os << "  ],\n";
+
         // Energy-grid convergence study across the n=3 pressure-ionization threshold (0.052, 0.060, 0.075 g/cc),
-        // comparing legacy 1-pass refinement (56, 112, 224, 448) against recursive midpoint-probed +/-dE refinement.
+        // at each density's converged lmax_w (36 at n=3, exact to 7 digits vs lmax=64!).
         std::cerr << "[aa_solver] n=3 energy-grid convergence study\n" << std::flush;
         const std::vector<double> n3_rhos = {0.052, 0.060, 0.075};
         os << "  \"n3_energy_convergence\": [\n";
         for (size_t ir = 0; ir < n3_rhos.size(); ++ir) {
             double r3 = n3_rhos[ir];
             AAResult aa3 = solve_aa_scf(5.0, r3, M_B_U, 10.0, N_r, 10, true, false);
+            int lw3 = converged_lmax_for_rws(aa3.R_WS);
             struct GridCfg { const char* name; int base_e; double tol; int max_ex; bool legacy; };
             const std::vector<GridCfg> cfgs = {
                 {"legacy_56",   56,  0.20, 0,   true},
@@ -2181,10 +2399,10 @@ int main(int argc, char** argv) {
                 {"adapt_128_03", 128, 0.03, 340, false},
                 {"adapt_256_02", 256, 0.02, 480, false}
             };
-            os << "    {\"rho_gcc\": " << r3 << ", \"grids\": [\n";
+            os << "    {\"rho_gcc\": " << r3 << ", \"lmax_w\": " << lw3 << ", \"grids\": [\n";
             for (size_t ic = 0; ic < cfgs.size(); ++ic) {
                 const auto& c = cfgs[ic];
-                WidthResult wr = compute_biii_widths_on_aa(r3, aa3, 10.0, lmax_w, c.base_e, true, c.tol, c.max_ex, c.legacy);
+                WidthResult wr = compute_biii_widths_on_aa(r3, aa3, 10.0, lw3, c.base_e, true, c.tol, c.max_ex, c.legacy);
                 os << "      {\"grid\": \"" << c.name << "\", \"n_e_pts\": " << wr.n_e_pts
                    << ", \"w_2dw_aa_eV\": " << wr.w_2dw_aa_eV
                    << ", \"w_2dw_coul_eV\": " << wr.w_2dw_coul_eV
@@ -2195,9 +2413,9 @@ int main(int argc, char** argv) {
         }
         os << "  ],\n";
 
-        // Entry-point crossover excitation cross sections for B III 2s -> 2p at rho = 1.6e-2 g/cc
+        // Entry-point crossover excitation cross sections for B III 2s -> 2p at rho = 1.6e-2 g/cc (lmax=16, 7-digit identical to lmax=24)
         double e_th_16 = 0.0;
-        auto xs16 = compute_biii_crossover_xs(1.6e-2, 10.0, 480, 8, e_th_16);
+        auto xs16 = compute_biii_crossover_xs(1.6e-2, 10.0, 480, 16, e_th_16);
         os << "  \"crossover_xs_rho_0p016\": {\n"
            << "    \"E_th_eV\": " << e_th_16 << ",\n"
            << "    \"points\": [\n";
